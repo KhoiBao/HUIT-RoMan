@@ -50,6 +50,7 @@ export interface RoomScheduleItem {
   guestCount: number;
   status: string;
   bookedByName?: string;
+  representativeName?: string;
 }
 
 export interface RoomScheduleData {

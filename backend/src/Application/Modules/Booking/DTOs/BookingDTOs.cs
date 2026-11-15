@@ -38,6 +38,7 @@ namespace HUIT_RoMan.Application.Modules.Booking.DTOs
         [MaxLength(1000, ErrorMessage = "Ghi chú tối đa 1000 ký tự.")]
         public string Note { get; set; } = string.Empty;
         public int? UserId { get; set; }
+        public string? CardCode { get; set; }
         public bool? AutoApprove { get; set; }
 
         // Controller gắn từ header X-Idempotency-Key; gửi lại cùng key trả về đơn gốc.
@@ -194,6 +195,7 @@ namespace HUIT_RoMan.Application.Modules.Booking.DTOs
         public int GuestCount { get; set; }
         public string Status { get; set; }
         public string BookedByName { get; set; }
+        public string? RepresentativeName { get; set; }
     }
 
     public class RoomScheduleDto

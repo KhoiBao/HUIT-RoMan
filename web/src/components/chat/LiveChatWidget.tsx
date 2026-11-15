@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "../../auth/AuthContext";
 import { useConfirm } from "../../context/ConfirmContext";
-import { isStaffRole } from "../../lib/auth";
+import { isStaffRole, formatRole } from "../../lib/auth";
 import { PlusIcon } from "../Icon";
 import { formatTime24h } from "../../lib/dateTimeFormat";
 import type {
@@ -138,6 +138,12 @@ export function LiveChatWidget() {
           hub.on("MessageDeleted", (data: { conversationId: number; messageId: number }) => {
             setMessages((prev) => prev.filter((m) => m.id !== data.messageId));
           });
+
+          // Cuộc trò chuyện được cán bộ trực ban tiếp nhận
+          hub.off("ConversationAssigned");
+          hub.on("ConversationAssigned", (updatedConv: ChatConversationItem) => {
+            setConversation((prev) => (prev ? { ...prev, ...updatedConv } : updatedConv));
+          });
         }
 
         // Tải hội thoại hoạt động
@@ -177,7 +183,7 @@ export function LiveChatWidget() {
             if (conv.messages && conv.messages.length > 0) {
               setMessages(conv.messages);
             }
-            joinConversationGroup(conv.id).catch(() => {});
+            joinConversationGroup(conv.id).catch(() => { });
           }
         })
         .catch((err) => console.warn("Lỗi tải lại tin nhắn khi mở widget:", err));
@@ -489,7 +495,7 @@ export function LiveChatWidget() {
                   title={
                     activeStaff?.isActiveShift
                       ? "Cán bộ đang trong ca trực"
-                      : "Cán bộ thường trực hỗ trợ"
+                      : "Ngoài ca trực"
                   }
                 />
               </div>
@@ -505,9 +511,11 @@ export function LiveChatWidget() {
                     textOverflow: "ellipsis",
                   }}
                 >
-                  {activeStaff?.departmentName
-                    ? `${activeStaff.departmentName} - Trực ban`
-                    : "Thư viện HUIT - Trực ban hỗ trợ"}
+                  {conversation?.assignedStaffName
+                    ? `Cán bộ trực: ${conversation.assignedStaffName}`
+                    : activeStaff?.isActiveShift
+                      ? (activeStaff.departmentName ? `${activeStaff.departmentName} - Trực ban` : "Thư viện HUIT - Trực ban hỗ trợ")
+                      : "Thư viện HUIT - Bàn trực hỗ trợ"}
                 </div>
                 <div
                   style={{
@@ -523,9 +531,13 @@ export function LiveChatWidget() {
                   }}
                 >
                   <span>
-                    {activeStaff
-                      ? `${activeStaff.fullName} • ${activeStaff.position || (activeStaff.role === "Manager" ? "Quản lý Thư viện" : "Thủ thư")} (${activeStaff.shiftTimeRange || activeStaff.shiftName})`
-                      : "Sẵn sàng hỗ trợ bạn"}
+                    {conversation?.assignedStaffName
+                      ? `${conversation.assignedStaffPosition || formatRole(conversation.assignedStaffRole) || "Cán bộ trực"}${conversation.assignedStaffShiftName ? ` • ${conversation.assignedStaffShiftName}` : ""}`
+                      : activeStaff?.isActiveShift
+                        ? `${activeStaff.fullName} • ${activeStaff.position || formatRole(activeStaff.role)} (${activeStaff.shiftTimeRange || activeStaff.shiftName})`
+                        : activeStaff && activeStaff.shiftTimeRange && activeStaff.shiftName !== "Chưa có ca trực hôm nay"
+                          ? `${activeStaff.fullName} • Chưa đến ca trực (${activeStaff.shiftTimeRange})`
+                          : "Ngoài ca trực (Tin nhắn sẽ được tiếp nhận khi vào ca)"}
                   </span>
                 </div>
               </div>
@@ -782,11 +794,7 @@ export function LiveChatWidget() {
                                 fontSize: "9px",
                               }}
                             >
-                              {msg.senderRole === "Manager"
-                                ? "Quản lý Thư viện"
-                                : msg.senderRole === "Admin"
-                                ? "Quản trị viên"
-                                : "Thủ thư trực"}
+                              {formatRole(msg.senderRole || "Employee")}
                             </span>
                           )}
                           {msg.senderName}
@@ -828,6 +836,32 @@ export function LiveChatWidget() {
                     </div>
                   );
                 })}
+
+                {/* Hộp thông báo Chờ tiếp nhận (Khi ngoài ca trực hoặc chưa có cán bộ tiếp nhận) */}
+                {conversation && !conversation.assignedStaffUserId && messages.length > 0 && (
+                  <div
+                    style={{
+                      backgroundColor: "#fffbeb",
+                      border: "1px solid #fef3c7",
+                      borderRadius: "10px",
+                      padding: "10px 14px",
+                      fontSize: "12px",
+                      color: "#92400e",
+                      display: "flex",
+                      alignItems: "flex-start",
+                      gap: "10px",
+                      lineHeight: 1.5,
+                      margin: "4px 0",
+                    }}
+                  >
+                    <div>
+                      <strong>Đang chờ cán bộ tiếp nhận:</strong>
+                      <div style={{ marginTop: "2px" }}>
+                        Tin nhắn của bạn đã được ghi nhận. Hiện tại đang ngoài khung giờ trực ban, cán bộ sẽ tiếp nhận và phản hồi ngay khi vào ca trực. Bạn vẫn có thể tiếp tục gửi thêm câu hỏi/thông tin bên dưới.
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 {/* Trạng thái nhân viên đang gõ tin */}
                 {isStaffTyping && (

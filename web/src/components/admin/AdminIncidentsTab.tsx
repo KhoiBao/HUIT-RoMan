@@ -18,6 +18,7 @@ import {
 import { useConfirm } from "../../context/ConfirmContext";
 import {
   type IncidentReportItem,
+  type IncidentTargetType,
   type IncidentStatus,
   type IncidentCategory,
   type IncidentSeverity,
@@ -123,10 +124,11 @@ export default function AdminIncidentsTab({
 
   // Form State: Create
   const [createForm, setCreateForm] = useState({
-    targetType: "Phòng" as "Phòng" | "Thiết bị",
+    targetType: "Phòng" as IncidentTargetType,
     roomCode: initialRoomCode || "B202",
     roomId: undefined as number | undefined,
     roomName: "",
+    equipmentId: undefined as number | undefined,
     equipmentName: "",
     category: "Thiết bị hư hỏng" as IncidentCategory,
     severity: "Khẩn cấp" as IncidentSeverity,
@@ -136,6 +138,15 @@ export default function AdminIncidentsTab({
     assignedTechnician: "",
     setRoomMaintenance: true,
   });
+
+  // Equipments catalogs for incident selection
+  const [warehouseEquipments, setWarehouseEquipments] = useState<
+    Array<{ id: number; name: string; code?: string; status?: string }>
+  >([]);
+  const [roomEquipments, setRoomEquipments] = useState<
+    Array<{ equipmentId: number; equipmentName: string; quantity: number; status?: string }>
+  >([]);
+  const [loadingRoomEquipments, setLoadingRoomEquipments] = useState<boolean>(false);
 
   // Form State: Edit / Resolve
   const [editForm, setEditForm] = useState({
@@ -159,7 +170,7 @@ export default function AdminIncidentsTab({
     urgent: 0,
   });
 
-  // Load incidents & DB rooms
+  // Load incidents, DB rooms & Warehouse equipments
   const loadData = async () => {
     setLoading(true);
     try {
@@ -179,6 +190,16 @@ export default function AdminIncidentsTab({
       } catch {
         // Fallback keep default
       }
+
+      try {
+        const resEquip = await api.get("/api/Equipments");
+        const listEquip = resEquip.data?.data || resEquip.data || [];
+        if (Array.isArray(listEquip)) {
+          setWarehouseEquipments(listEquip);
+        }
+      } catch {
+        // Fallback
+      }
     } finally {
       setLoading(false);
     }
@@ -187,6 +208,35 @@ export default function AdminIncidentsTab({
   useEffect(() => {
     loadData();
   }, []);
+
+  // Fetch equipments inside a specific room when creating incident for "Thiết bị trong phòng"
+  useEffect(() => {
+    if (!createForm.roomId || createForm.targetType !== "Thiết bị trong phòng") {
+      setRoomEquipments([]);
+      return;
+    }
+
+    let isCancelled = false;
+    setLoadingRoomEquipments(true);
+    api
+      .get(`/api/Rooms/${createForm.roomId}/equipments`)
+      .then((res) => {
+        if (!isCancelled) {
+          const list = res.data?.data || res.data || [];
+          setRoomEquipments(Array.isArray(list) ? list : []);
+        }
+      })
+      .catch(() => {
+        if (!isCancelled) setRoomEquipments([]);
+      })
+      .finally(() => {
+        if (!isCancelled) setLoadingRoomEquipments(false);
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [createForm.roomId, createForm.targetType]);
 
   useEffect(() => {
     if (initialRoomCode) {
@@ -238,21 +288,24 @@ export default function AdminIncidentsTab({
   }, [filteredIncidents, currentPage, pageSize]);
 
   // Open Create Modal
-  const handleOpenCreate = () => {
+  const handleOpenCreate = (targetType?: IncidentTargetType | unknown) => {
     const defaultRoom = dbRooms.find((r) => r.roomCode === "B202") || dbRooms[0];
+    const initialTarget: IncidentTargetType =
+      typeof targetType === "string" ? (targetType as IncidentTargetType) : "Phòng";
     setCreateForm({
-      targetType: "Phòng",
-      roomCode: defaultRoom ? defaultRoom.roomCode : "B202",
-      roomId: defaultRoom ? defaultRoom.id : undefined,
-      roomName: defaultRoom ? defaultRoom.name : "Phòng học nhóm B202",
+      targetType: initialTarget,
+      roomCode: initialTarget === "Thiết bị" ? "" : (defaultRoom ? defaultRoom.roomCode : "B202"),
+      roomId: initialTarget === "Thiết bị" ? undefined : (defaultRoom ? defaultRoom.id : undefined),
+      roomName: initialTarget === "Thiết bị" ? "Thiết bị ngoài phòng / Kho" : (defaultRoom ? defaultRoom.name : "Phòng học nhóm B202"),
+      equipmentId: undefined,
       equipmentName: "",
-      category: "Thiết bị hư hỏng",
+      category: initialTarget === "Phòng" ? "Cơ sở vật chất / Bàn ghế" : "Thiết bị hư hỏng",
       severity: "Khẩn cấp",
       description: "",
       reportedBy: "Thủ thư trực ca",
       reporterPhone: "",
       assignedTechnician: "",
-      setRoomMaintenance: true,
+      setRoomMaintenance: initialTarget === "Phòng",
     });
     setShowCreateModal(true);
   };
@@ -265,11 +318,27 @@ export default function AdminIncidentsTab({
       return;
     }
 
+    if (createForm.targetType === "Thiết bị" && !createForm.equipmentName.trim()) {
+      onNotify("Vui lòng chọn hoặc nhập tên thiết bị bị sự cố!", "warning");
+      return;
+    }
+
+    if (createForm.targetType === "Thiết bị trong phòng" && !createForm.equipmentName.trim()) {
+      onNotify("Vui lòng chọn hoặc nhập tên thiết bị trong phòng gặp sự cố!", "warning");
+      return;
+    }
+
+    const roomCodeToSend =
+      createForm.targetType === "Thiết bị"
+        ? (createForm.equipmentName ? `TB: ${createForm.equipmentName}` : "Thiết bị ngoài phòng")
+        : createForm.roomCode;
+
     const created = await createIncident({
       targetType: createForm.targetType,
-      roomCode: createForm.roomCode,
-      roomId: createForm.roomId,
-      roomName: createForm.roomName || `Phòng ${createForm.roomCode}`,
+      roomCode: roomCodeToSend,
+      roomId: createForm.targetType === "Thiết bị" ? undefined : createForm.roomId,
+      roomName: createForm.targetType === "Thiết bị" ? "Thiết bị ngoài phòng / Kho" : (createForm.roomName || `Phòng ${createForm.roomCode}`),
+      equipmentId: createForm.equipmentId,
       equipmentName: createForm.equipmentName || undefined,
       category: createForm.category,
       severity: createForm.severity,
@@ -278,10 +347,10 @@ export default function AdminIncidentsTab({
       reporterPhone: createForm.reporterPhone || undefined,
       assignedTechnician: createForm.assignedTechnician || undefined,
       status: createForm.assignedTechnician ? "Đang bảo trì" : "Chờ tiếp nhận",
-      setRoomMaintenance: createForm.setRoomMaintenance,
+      setRoomMaintenance: createForm.targetType !== "Thiết bị" && createForm.setRoomMaintenance,
     });
 
-    if (createForm.setRoomMaintenance && createForm.roomId) {
+    if (createForm.targetType !== "Thiết bị" && createForm.setRoomMaintenance && createForm.roomId) {
       try {
         await api.patch(`/api/Rooms/${createForm.roomId}/status`, {
           status: "Bảo trì",
@@ -293,7 +362,7 @@ export default function AdminIncidentsTab({
     }
 
     onNotify(
-      `Đã lập phiếu sự cố ${created.code} thành công! Phòng ${created.roomCode} đã được ghi nhận.`,
+      `Đã lập phiếu sự cố ${created.code} thành công! (${createForm.targetType === "Thiết bị" ? `Thiết bị: ${createForm.equipmentName}` : `Phòng: ${created.roomCode}`})`,
       "success"
     );
     setShowCreateModal(false);
@@ -476,9 +545,8 @@ export default function AdminIncidentsTab({
       {/* 2. KPI Summary Cards (Grid 4 Columns) */}
       <div className="admin-kpi-grid">
         <div
-          className={`kpi-card cursor-pointer ${
-            statusFilter === "ALL" ? "stat-active" : ""
-          }`}
+          className={`kpi-card cursor-pointer ${statusFilter === "ALL" ? "stat-active" : ""
+            }`}
           onClick={() => {
             setStatusFilter("ALL");
             setCurrentPage(1);
@@ -496,9 +564,8 @@ export default function AdminIncidentsTab({
         </div>
 
         <div
-          className={`kpi-card cursor-pointer ${
-            statusFilter === "Chờ tiếp nhận" ? "stat-active" : ""
-          }`}
+          className={`kpi-card cursor-pointer ${statusFilter === "Chờ tiếp nhận" ? "stat-active" : ""
+            }`}
           style={{ borderLeft: "4px solid #f59e0b" }}
           onClick={() => {
             setStatusFilter("Chờ tiếp nhận");
@@ -517,9 +584,8 @@ export default function AdminIncidentsTab({
         </div>
 
         <div
-          className={`kpi-card cursor-pointer ${
-            statusFilter === "Đang bảo trì" ? "stat-active" : ""
-          }`}
+          className={`kpi-card cursor-pointer ${statusFilter === "Đang bảo trì" ? "stat-active" : ""
+            }`}
           style={{ borderLeft: "4px solid #ea580c" }}
           onClick={() => {
             setStatusFilter("Đang bảo trì");
@@ -538,9 +604,8 @@ export default function AdminIncidentsTab({
         </div>
 
         <div
-          className={`kpi-card cursor-pointer ${
-            statusFilter === "Đã khắc phục" ? "stat-active" : ""
-          }`}
+          className={`kpi-card cursor-pointer ${statusFilter === "Đã khắc phục" ? "stat-active" : ""
+            }`}
           style={{ borderLeft: "4px solid #16a34a" }}
           onClick={() => {
             setStatusFilter("Đã khắc phục");
@@ -754,14 +819,14 @@ export default function AdminIncidentsTab({
                   incident.severity === "Khẩn cấp"
                     ? "severity-pill-danger"
                     : incident.severity === "Trung bình"
-                    ? "severity-pill-warning"
-                    : "severity-pill-info";
+                      ? "severity-pill-warning"
+                      : "severity-pill-info";
 
                 const statusBadgeClass = isResolved
                   ? "pill-approved"
                   : isInMaintenance
-                  ? "pill-maintenance"
-                  : "pill-pending";
+                    ? "pill-maintenance"
+                    : "pill-pending";
 
                 return (
                   <tr
@@ -779,14 +844,66 @@ export default function AdminIncidentsTab({
                     </td>
 
                     <td>
-                      <div className="flex items-center gap-1.5 font-bold text-dark">
-                        <DoorIcon size={15} style={{ color: "#2563eb" }} />
-                        <span>Phòng {incident.roomCode}</span>
-                      </div>
-                      {incident.equipmentName && (
-                        <div className="text-xs text-muted flex items-center gap-1" style={{ marginTop: "4px" }}>
-                          <TvIcon size={12} />
-                          <span>{incident.equipmentName}</span>
+                      {incident.targetType === "Thiết bị" ? (
+                        <div>
+                          <div className="flex items-center gap-1.5 font-bold text-dark">
+                            <TvIcon size={15} style={{ color: "#ea580c" }} />
+                            <span>{incident.equipmentName || "Thiết bị ngoài phòng / kho"}</span>
+                          </div>
+                          <div style={{ marginTop: "4px" }}>
+                            <span
+                              style={{
+                                fontSize: "11px",
+                                padding: "1px 7px",
+                                borderRadius: "10px",
+                                backgroundColor: "#fff7ed",
+                                color: "#c2410c",
+                                border: "1px solid #fed7aa",
+                                fontWeight: 600,
+                              }}
+                            >
+                              Thiết bị độc lập
+                            </span>
+                          </div>
+                        </div>
+                      ) : (
+                        <div>
+                          <div className="flex items-center gap-1.5 font-bold text-dark">
+                            <DoorIcon size={15} style={{ color: "#2563eb" }} />
+                            <span>Phòng {incident.roomCode || "—"}</span>
+                          </div>
+                          {incident.equipmentName && (
+                            <div className="text-xs text-muted flex items-center gap-1" style={{ marginTop: "4px" }}>
+                              <TvIcon size={12} />
+                              <span>{incident.equipmentName}</span>
+                            </div>
+                          )}
+                          <div style={{ marginTop: "4px" }}>
+                            <span
+                              style={{
+                                fontSize: "11px",
+                                padding: "1px 7px",
+                                borderRadius: "10px",
+                                backgroundColor:
+                                  incident.targetType === "Thiết bị trong phòng"
+                                    ? "#fdf4ff"
+                                    : "#eff6ff",
+                                color:
+                                  incident.targetType === "Thiết bị trong phòng"
+                                    ? "#9333ea"
+                                    : "#1d4ed8",
+                                border:
+                                  incident.targetType === "Thiết bị trong phòng"
+                                    ? "1px solid #f0abfc"
+                                    : "1px solid #bfdbfe",
+                                fontWeight: 600,
+                              }}
+                            >
+                              {incident.targetType === "Thiết bị trong phòng"
+                                ? "TB trong phòng"
+                                : "Sự cố phòng"}
+                            </span>
+                          </div>
                         </div>
                       )}
                     </td>
@@ -965,61 +1082,246 @@ export default function AdminIncidentsTab({
             <form onSubmit={handleSubmitCreate} className="admin-modal-form-wrap">
               <div className="modal-body-scrollable">
                 <div className="modal-form-grid-2">
-                  <div className="form-group">
+                  <div className="form-group" style={{ gridColumn: "1 / -1" }}>
                     <label className="admin-field-label">Đối tượng sự cố *</label>
-                    <div className="flex gap-4" style={{ marginTop: "6px" }}>
-                      <label className="flex items-center gap-1.5 cursor-pointer">
-                        <input
-                          type="radio"
-                          name="targetType"
-                          value="Phòng"
-                          checked={createForm.targetType === "Phòng"}
-                          onChange={() => setCreateForm({ ...createForm, targetType: "Phòng" })}
-                        />
-                        <span>Phòng học</span>
-                      </label>
+                    <div
+                      style={{
+                        display: "flex",
+                        gap: "18px",
+                        flexWrap: "wrap",
+                        marginTop: "8px",
+                        padding: "10px 14px",
+                        backgroundColor: "#f8fafc",
+                        borderRadius: "8px",
+                        border: "1px solid #e2e8f0",
+                      }}
+                    >
                       <label className="flex items-center gap-1.5 cursor-pointer">
                         <input
                           type="radio"
                           name="targetType"
                           value="Thiết bị"
                           checked={createForm.targetType === "Thiết bị"}
-                          onChange={() => setCreateForm({ ...createForm, targetType: "Thiết bị" })}
+                          onChange={() =>
+                            setCreateForm((prev) => ({
+                              ...prev,
+                              targetType: "Thiết bị",
+                              setRoomMaintenance: false,
+                              category: "Thiết bị hư hỏng",
+                            }))
+                          }
                         />
-                        <span>Thiết bị cụ thể</span>
+                        <span
+                          style={{
+                            fontWeight: createForm.targetType === "Thiết bị" ? 700 : 500,
+                            color: createForm.targetType === "Thiết bị" ? "#c2410c" : "#475569",
+                          }}
+                        >
+                          1. Thiết bị (Ngoài phòng / Lưu động / Kho)
+                        </span>
+                      </label>
+
+                      <label className="flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="radio"
+                          name="targetType"
+                          value="Phòng"
+                          checked={createForm.targetType === "Phòng"}
+                          onChange={() => {
+                            const defaultRoom =
+                              dbRooms.find((r) => r.roomCode === createForm.roomCode) ||
+                              dbRooms[0];
+                            setCreateForm((prev) => ({
+                              ...prev,
+                              targetType: "Phòng",
+                              roomCode: defaultRoom ? defaultRoom.roomCode : prev.roomCode || "B202",
+                              roomId: defaultRoom ? defaultRoom.id : prev.roomId,
+                              roomName: defaultRoom ? defaultRoom.name : prev.roomName,
+                              equipmentName: "",
+                              equipmentId: undefined,
+                              setRoomMaintenance: true,
+                              category: "Cơ sở vật chất / Bàn ghế",
+                            }));
+                          }}
+                        />
+                        <span
+                          style={{
+                            fontWeight: createForm.targetType === "Phòng" ? 700 : 500,
+                            color: createForm.targetType === "Phòng" ? "#1d4ed8" : "#475569",
+                          }}
+                        >
+                          2. Phòng học (Sự cố về phòng)
+                        </span>
+                      </label>
+
+                      <label className="flex items-center gap-1.5 cursor-pointer">
+                        <input
+                          type="radio"
+                          name="targetType"
+                          value="Thiết bị trong phòng"
+                          checked={createForm.targetType === "Thiết bị trong phòng"}
+                          onChange={() => {
+                            const defaultRoom =
+                              dbRooms.find((r) => r.roomCode === createForm.roomCode) ||
+                              dbRooms[0];
+                            setCreateForm((prev) => ({
+                              ...prev,
+                              targetType: "Thiết bị trong phòng",
+                              roomCode: defaultRoom ? defaultRoom.roomCode : prev.roomCode || "B202",
+                              roomId: defaultRoom ? defaultRoom.id : prev.roomId,
+                              roomName: defaultRoom ? defaultRoom.name : prev.roomName,
+                              setRoomMaintenance: false,
+                              category: "Thiết bị hư hỏng",
+                            }));
+                          }}
+                        />
+                        <span
+                          style={{
+                            fontWeight: createForm.targetType === "Thiết bị trong phòng" ? 700 : 500,
+                            color: createForm.targetType === "Thiết bị trong phòng" ? "#9333ea" : "#475569",
+                          }}
+                        >
+                          3. TB trong phòng (Thiết bị gắn trong phòng)
+                        </span>
                       </label>
                     </div>
                   </div>
 
-                  <div className="form-group">
-                    <label className="admin-field-label">Phòng học liên quan *</label>
-                    <select
-                      className="admin-input-text"
-                      value={createForm.roomCode}
-                      onChange={(e) => {
-                        const code = e.target.value;
-                        const room = dbRooms.find((r) => r.roomCode === code);
-                        setCreateForm({
-                          ...createForm,
-                          roomCode: code,
-                          roomId: room?.id,
-                          roomName: room?.name || `Phòng ${code}`,
-                        });
-                      }}
-                      required
-                    >
-                      {dbRooms.length > 0 ? (
-                        dbRooms.map((r) => (
-                          <option key={r.id} value={r.roomCode}>
-                            {r.roomCode} - {r.name} ({r.status})
-                          </option>
-                        ))
+                  {/* Field: Phòng học liên quan (Cho trường hợp 2 và 3) */}
+                  {createForm.targetType !== "Thiết bị" ? (
+                    <div className="form-group">
+                      <label className="admin-field-label">Phòng học liên quan *</label>
+                      <select
+                        className="admin-input-text"
+                        value={createForm.roomCode}
+                        onChange={(e) => {
+                          const code = e.target.value;
+                          const room = dbRooms.find((r) => r.roomCode === code);
+                          setCreateForm({
+                            ...createForm,
+                            roomCode: code,
+                            roomId: room?.id,
+                            roomName: room?.name || `Phòng ${code}`,
+                            equipmentId: undefined,
+                            equipmentName: "",
+                          });
+                        }}
+                        required
+                      >
+                        {dbRooms.length > 0 ? (
+                          dbRooms.map((r) => (
+                            <option key={r.id} value={r.roomCode}>
+                              {r.roomCode} - {r.name} ({r.status})
+                            </option>
+                          ))
+                        ) : (
+                          <option value="B202">B202 - Phòng học nhóm B202</option>
+                        )}
+                      </select>
+                    </div>
+                  ) : (
+                    <div className="form-group">
+                      <label className="admin-field-label">Phạm vi áp dụng</label>
+                      <input
+                        type="text"
+                        className="admin-input-text"
+                        value="Thiết bị độc lập / Ngoài phòng / Kho (Không gắn phòng)"
+                        readOnly
+                        style={{ backgroundColor: "#f8fafc", color: "#64748b", cursor: "not-allowed" }}
+                      />
+                    </div>
+                  )}
+
+                  {/* TH 3: Dropdown chọn thiết bị trong phòng */}
+                  {createForm.targetType === "Thiết bị trong phòng" && (
+                    <div className="form-group">
+                      <label className="admin-field-label">
+                        Chọn thiết bị thuộc phòng {createForm.roomCode} *
+                      </label>
+                      {loadingRoomEquipments ? (
+                        <div style={{ fontSize: "12px", color: "#64748b", padding: "8px 0" }}>
+                          Đang tải thiết bị của phòng {createForm.roomCode}...
+                        </div>
+                      ) : roomEquipments.length > 0 ? (
+                        <select
+                          className="admin-input-text"
+                          value={createForm.equipmentId || ""}
+                          onChange={(e) => {
+                            const val = e.target.value ? Number(e.target.value) : undefined;
+                            const eq = roomEquipments.find((re) => re.equipmentId === val);
+                            setCreateForm({
+                              ...createForm,
+                              equipmentId: val,
+                              equipmentName: eq ? eq.equipmentName : createForm.equipmentName,
+                            });
+                          }}
+                        >
+                          <option value="">-- Chọn thiết bị trong phòng (hoặc gõ bên dưới) --</option>
+                          {roomEquipments.map((re) => (
+                            <option key={re.equipmentId} value={re.equipmentId}>
+                              {re.equipmentName} (SL: {re.quantity}) - {re.status || "Hoạt động"}
+                            </option>
+                          ))}
+                        </select>
                       ) : (
-                        <option value="B202">B202 - Phòng học nhóm B202</option>
+                        <div style={{ fontSize: "12px", color: "#6b6b6bff", padding: "4px 0" }}>
+                          Phòng chưa có thiết bị nào.
+                        </div>
                       )}
-                    </select>
-                  </div>
+                    </div>
+                  )}
+
+                  {/* TH 1: Dropdown chọn thiết bị từ kho / danh mục */}
+                  {createForm.targetType === "Thiết bị" && (
+                    <div className="form-group">
+                      <label className="admin-field-label">
+                        Chọn thiết bị từ danh mục / kho
+                      </label>
+                      <select
+                        className="admin-input-text"
+                        value={createForm.equipmentId || ""}
+                        onChange={(e) => {
+                          const val = e.target.value ? Number(e.target.value) : undefined;
+                          const eq = warehouseEquipments.find((w) => w.id === val);
+                          setCreateForm({
+                            ...createForm,
+                            equipmentId: val,
+                            equipmentName: eq ? eq.name : createForm.equipmentName,
+                          });
+                        }}
+                      >
+                        <option value="">-- Chọn từ danh mục kho (hoặc nhập tự do bên dưới) --</option>
+                        {warehouseEquipments.map((w) => (
+                          <option key={w.id} value={w.id}>
+                            {w.name} {w.code ? `(${w.code})` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                 </div>
+
+                {/* Tên thiết bị (Hiển thị cho TH 1 và TH 3) */}
+                {createForm.targetType !== "Phòng" && (
+                  <div className="form-group">
+                    <label className="admin-field-label">
+                      Tên thiết bị hư hại (*)
+                      {createForm.targetType === "Thiết bị trong phòng" && (
+                        <span style={{ fontSize: "12px", color: "#64748b", fontWeight: "normal", marginLeft: "6px" }}>
+                          (Tự động điền theo lựa chọn ở trên hoặc tự do điều chỉnh)
+                        </span>
+                      )}
+                    </label>
+                    <input
+                      type="text"
+                      className="admin-input-text"
+                      placeholder="Ví dụ: Máy chiếu Sony VPL, Dây cáp HDMI 10m, Điều hòa 2HP..."
+                      value={createForm.equipmentName}
+                      onChange={(e) => setCreateForm({ ...createForm, equipmentName: e.target.value })}
+                      required
+                    />
+                  </div>
+                )}
 
                 <div className="modal-form-grid-2">
                   <div className="form-group">
@@ -1054,22 +1356,13 @@ export default function AdminIncidentsTab({
                         })
                       }
                     >
-                      <option value="Khẩn cấp">Khẩn cấp (Khóa phòng bảo trì ngay)</option>
+                      <option value="Khẩn cấp">
+                        {createForm.targetType === "Thiết bị" ? "Khẩn cấp (Cần xử lý ngay)" : "Khẩn cấp (Khóa phòng bảo trì ngay)"}
+                      </option>
                       <option value="Trung bình">Trung bình (Xử lý trong ca)</option>
                       <option value="Nhẹ">Nhẹ (Bảo trì định kỳ)</option>
                     </select>
                   </div>
-                </div>
-
-                <div className="form-group">
-                  <label className="admin-field-label">Tên thiết bị hư hại (nếu có)</label>
-                  <input
-                    type="text"
-                    className="admin-input-text"
-                    placeholder="Ví dụ: Máy chiếu Sony VPL, Dây cáp HDMI 10m, Điều hòa 2HP..."
-                    value={createForm.equipmentName}
-                    onChange={(e) => setCreateForm({ ...createForm, equipmentName: e.target.value })}
-                  />
                 </div>
 
                 <div className="form-group">
@@ -1107,32 +1400,34 @@ export default function AdminIncidentsTab({
                   </div>
                 </div>
 
-                <div
-                  style={{
-                    padding: "10px 14px",
-                    background: "rgba(245, 158, 11, 0.1)",
-                    border: "1px solid #fcd34d",
-                    borderRadius: "8px",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "10px",
-                    marginTop: "6px",
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    id="setRoomMaintenance"
-                    checked={createForm.setRoomMaintenance}
-                    onChange={(e) => setCreateForm({ ...createForm, setRoomMaintenance: e.target.checked })}
-                    style={{ width: "16px", height: "16px", cursor: "pointer" }}
-                  />
-                  <label htmlFor="setRoomMaintenance" style={{ margin: 0, cursor: "pointer", fontSize: "13px" }}>
-                    <strong>Đồng thời chuyển trạng thái phòng {createForm.roomCode} sang "Bảo trì"</strong>
-                    <div style={{ fontSize: "12px", color: "#6b7280" }}>
-                      Phòng sẽ tạm ngừng cho sinh viên đặt mới cho đến khi hoàn tất sửa chữa.
-                    </div>
-                  </label>
-                </div>
+                {createForm.targetType !== "Thiết bị" && (
+                  <div
+                    style={{
+                      padding: "10px 14px",
+                      background: "rgba(245, 158, 11, 0.1)",
+                      border: "1px solid #fcd34d",
+                      borderRadius: "8px",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "10px",
+                      marginTop: "6px",
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      id="setRoomMaintenance"
+                      checked={createForm.setRoomMaintenance}
+                      onChange={(e) => setCreateForm({ ...createForm, setRoomMaintenance: e.target.checked })}
+                      style={{ width: "16px", height: "16px", cursor: "pointer" }}
+                    />
+                    <label htmlFor="setRoomMaintenance" style={{ margin: 0, cursor: "pointer", fontSize: "13px" }}>
+                      <strong>Đồng thời chuyển trạng thái phòng {createForm.roomCode} sang "Bảo trì"</strong>
+                      <div style={{ fontSize: "12px", color: "#6b7280" }}>
+                        Phòng sẽ tạm ngừng cho sinh viên đặt mới cho đến khi hoàn tất sửa chữa.
+                      </div>
+                    </label>
+                  </div>
+                )}
               </div>
 
               <div className="modal-footer-pinned">
@@ -1191,9 +1486,11 @@ export default function AdminIncidentsTab({
                   }}
                 >
                   <div>
-                    <div style={{ fontSize: "12px", color: "#64748b" }}>Phòng học</div>
+                    <div style={{ fontSize: "12px", color: "#64748b" }}>Đối tượng sự cố</div>
                     <div style={{ fontWeight: 600, fontSize: "14px" }}>
-                      {selectedIncident.roomCode} ({selectedIncident.roomName})
+                      {selectedIncident.targetType === "Thiết bị"
+                        ? `Thiết bị: ${selectedIncident.equipmentName || "Ngoài phòng / Kho"}`
+                        : `Phòng ${selectedIncident.roomCode || "—"} ${selectedIncident.equipmentName ? `• ${selectedIncident.equipmentName}` : ""}`}
                     </div>
                   </div>
                   <div>

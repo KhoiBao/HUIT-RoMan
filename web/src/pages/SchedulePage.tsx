@@ -149,8 +149,35 @@ export default function SchedulePage() {
     x: number;
     y: number;
     bookedByName?: string;
+    representativeName?: string;
     purpose?: string;
   } | null>(null);
+
+  function getRepresentativeName(booking?: RoomScheduleItem, title?: string): string | undefined {
+    if (booking?.representativeName) return booking.representativeName;
+    const text = booking?.activityName || title || "";
+    const noteText = ((booking as any)?.note || "") as string;
+    if (noteText) {
+      const noteMatch = noteText.match(/(?:cho|dùm|hộ)\s+([^\(\r\n]+?)(?:\s*\(|\s*$)/i);
+      if (noteMatch && noteMatch[1]) {
+        const name = noteMatch[1].trim();
+        if (name) return name;
+      }
+    }
+    const match = text.match(/\(([^)]+)\)/);
+    if (match && match[1]) {
+      const extracted = match[1].trim();
+      if (
+        extracted &&
+        !extracted.toLowerCase().includes("thư viện") &&
+        !extracted.toLowerCase().includes("hội trường") &&
+        !extracted.toLowerCase().includes("phòng")
+      ) {
+        return extracted;
+      }
+    }
+    return booking?.bookedByName || undefined;
+  }
 
   useEffect(() => {
     if (!hoverCard) return;
@@ -1340,6 +1367,8 @@ export default function SchedulePage() {
                               const openDetail = () =>
                                 setDetailSelection({ room, segment });
 
+                              const repName = getRepresentativeName(segment.booking, segment.title);
+
                               return (
                                 <div
                                   key={segment.id}
@@ -1359,6 +1388,7 @@ export default function SchedulePage() {
                                             y: event.clientY,
                                             bookedByName:
                                               segment.booking?.bookedByName,
+                                            representativeName: repName,
                                             purpose: segment.booking?.purpose,
                                           })
                                       : undefined
@@ -1378,6 +1408,7 @@ export default function SchedulePage() {
                                             y: rect.bottom - 8,
                                             bookedByName:
                                               segment.booking?.bookedByName,
+                                            representativeName: repName,
                                             purpose: segment.booking?.purpose,
                                           });
                                         }
@@ -1413,6 +1444,12 @@ export default function SchedulePage() {
                                   <div className="card-activity-name">
                                     {segment.title}
                                   </div>
+
+                                  {repName && repName !== segment.booking?.bookedByName && (
+                                    <div style={{ fontSize: "11px", fontWeight: 500, opacity: 0.9, marginTop: "2px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                      Đại diện: <strong>{repName}</strong>
+                                    </div>
+                                  )}
 
                                   {segment.subtitle && (
                                     <div className="card-sub-info">
@@ -1742,6 +1779,14 @@ export default function SchedulePage() {
                 <span>Người đặt</span>
                 <span>{detailBooking?.bookedByName || "Không có thông tin"}</span>
               </div>
+              {detailBooking && (
+                <div className="schedule-detail-row">
+                  <span>Người đại diện</span>
+                  <span style={{ fontWeight: 600, color: "#0f172a" }}>
+                    {getRepresentativeName(detailBooking, detailSelection.segment.title) || detailBooking.bookedByName || "Không có thông tin"}
+                  </span>
+                </div>
+              )}
               <div className="schedule-detail-row">
                 <span>Số người</span>
                 <span>{detailBooking?.guestCount ?? 0} người</span>
@@ -1778,14 +1823,18 @@ export default function SchedulePage() {
           style={{
             left: Math.min(hoverCard.x + 14, window.innerWidth - 272),
             top:
-              hoverCard.y > window.innerHeight - 96
-                ? hoverCard.y - 72
+              hoverCard.y > window.innerHeight - 110
+                ? hoverCard.y - 88
                 : hoverCard.y + 18,
           }}
         >
           <span>
             <em>Người đặt</em>
             {hoverCard.bookedByName || "Không có thông tin"}
+          </span>
+          <span>
+            <em>Người đại diện</em>
+            {hoverCard.representativeName || hoverCard.bookedByName || "Không có thông tin"}
           </span>
           <span>
             <em>Mục đích</em>

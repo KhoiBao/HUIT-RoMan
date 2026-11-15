@@ -156,6 +156,10 @@ namespace HUIT_RoMan.Application.Modules.Usage.Services
             await SyncApprovedBookingDetailsAsync();
 
             var currentUserId = _currentUser.UserId.Value;
+            var currentUser = await _userRepo.GetByIdAsync(currentUserId);
+            var cardCode = currentUser?.CardCode?.Trim();
+            var userName = currentUser?.UserName?.Trim();
+
             var sessions = await _usageRepo.GetAllAsync(
                 s => s.User,
                 s => s.BookingDetail,
@@ -166,7 +170,10 @@ namespace HUIT_RoMan.Application.Modules.Usage.Services
             );
 
             var mySessions = sessions
-                .Where(s => s.UserId == currentUserId || (s.BookingDetail?.Booking != null && s.BookingDetail.Booking.UserId == currentUserId))
+                .Where(s => s.UserId == currentUserId
+                         || (s.BookingDetail?.Booking != null && s.BookingDetail.Booking.UserId == currentUserId)
+                         || (!string.IsNullOrEmpty(cardCode) && s.BookingDetail?.Booking?.Note != null && s.BookingDetail.Booking.Note.Contains(cardCode))
+                         || (!string.IsNullOrEmpty(userName) && s.BookingDetail?.Booking?.Note != null && s.BookingDetail.Booking.Note.Contains(userName)))
                 .OrderByDescending(s => s.BookingDetail != null ? s.BookingDetail.StartAt : s.CreatedAt)
                 .Select(MapToDto)
                 .ToList();

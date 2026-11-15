@@ -29,6 +29,9 @@ export interface CreateBookingPayload {
   purpose: string;
   guestCount: number;
   note?: string;
+  userId?: number;
+  cardCode?: string;
+  autoApprove?: boolean;
   details: BookingDetailPayload[];
 }
 
@@ -608,7 +611,13 @@ export function validateBookingForm(
 export function buildBookingPayload(
   form: BookingFormState,
   selectedRooms: AvailableRoom[],
-  periods: Period[]
+  periods: Period[],
+  extra?: {
+    userId?: number;
+    cardCode?: string;
+    autoApprove?: boolean;
+    note?: string;
+  }
 ): CreateBookingPayload {
   const details: BookingDetailPayload[] = selectedRooms.map((room) => {
     let startIso: string;
@@ -669,7 +678,10 @@ export function buildBookingPayload(
     activityName: form.activityName.trim(),
     purpose: form.purpose.trim(),
     guestCount: Number(form.guestCount),
-    note: form.note?.trim() || "",
+    note: extra?.note ?? form.note?.trim() ?? "",
+    userId: extra?.userId,
+    cardCode: extra?.cardCode,
+    autoApprove: extra?.autoApprove,
     details,
   };
 }
@@ -1054,7 +1066,7 @@ export async function fetchAvailableRoomsApi(
   }
 
   const res = await api.get(`/api/Rooms/available?${query.toString()}`);
-  const data = res.data?.data ?? res.data;
+  const data = res.data?.data ?? res.data?.Data ?? res.data;
   return Array.isArray(data) ? (data as AvailableRoom[]) : [];
 }
 

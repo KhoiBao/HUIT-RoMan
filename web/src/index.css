@@ -7694,6 +7694,10 @@ button.admin-status-pill:disabled {
   max-width: 840px;
 }
 
+.admin-modal-content.modal-equipments-wide {
+  max-width: 960px;
+}
+
 .modal-header {
   display: flex;
   align-items: flex-start;
@@ -7807,6 +7811,32 @@ button.admin-status-pill:disabled {
   display: grid;
   grid-template-columns: 2fr 1fr 1.5fr;
   gap: 10px;
+}
+
+.inline-grid-4 {
+  display: grid;
+  grid-template-columns: 1.2fr 2fr 0.8fr 1.2fr;
+  gap: 10px;
+}
+
+@media (max-width: 860px) {
+  .inline-grid-4 {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 540px) {
+  .inline-grid-4 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.warehouse-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
 }
 
 .inline-add-actions {

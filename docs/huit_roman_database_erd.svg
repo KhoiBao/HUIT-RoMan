@@ -1,0 +1,1066 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4480 2586" width="4480" height="2586" style="background-color: #F8FAFC; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+
+    <defs>
+      <filter id="shadow" x="-5%" y="-5%" width="110%" height="110%">
+        <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0F172A" flood-opacity="0.08" />
+      </filter>
+    </defs>
+    
+<rect x="0" y="0" width="4480" height="150" fill="#0F172A" />
+<rect x="0" y="0" width="4480" height="6" fill="#2563EB" />
+<text x="60" y="55" fill="#FFFFFF" font-size="34" font-weight="bold">HỆ THỐNG QUẢN LÝ VÀ ĐẶT PHÒNG THƯ VIỆN HUIT (HUIT-RoMan)</text>
+<text x="60" y="95" fill="#94A3B8" font-size="18">SƠ ĐỒ CƠ SỞ DỮ LIỆU VẬT LÝ TOÀN DIỆN (POSTGRESQL 16) — TỔNG CỘNG 35 BẢNG (28 NGHIỆP VỤ + 4 TIỆN ÍCH + 3 IDENTITY)</text>
+<rect x="60" y="112" width="137" height="26" rx="4" fill="#10B981" />
+<text x="128.5" y="129" fill="#FFFFFF" font-size="12" font-weight="bold" text-anchor="middle">PostgreSQL 16</text>
+<rect x="211" y="112" width="299" height="26" rx="4" fill="#F59E0B" />
+<text x="360.5" y="129" fill="#FFFFFF" font-size="12" font-weight="bold" text-anchor="middle">GiST Range Exclusion Constraint</text>
+<rect x="524" y="112" width="164" height="26" rx="4" fill="#EF4444" />
+<text x="606.0" y="129" fill="#FFFFFF" font-size="12" font-weight="bold" text-anchor="middle">MinIO S3 Storage</text>
+<rect x="702" y="112" width="209" height="26" rx="4" fill="#6366F1" />
+<text x="806.5" y="129" fill="#FFFFFF" font-size="12" font-weight="bold" text-anchor="middle">EF Core 8 Soft-Delete</text>
+<rect x="925" y="112" width="263" height="26" rx="4" fill="#3B82F6" />
+<text x="1056.5" y="129" fill="#FFFFFF" font-size="12" font-weight="bold" text-anchor="middle">Clean Architecture Monolith</text>
+<rect x="48" y="165" width="604" height="2406" rx="10" fill="#EFF6FF" stroke="#E2E8F0" stroke-width="1.5" />
+<text x="66" y="185" fill="#1E40AF" font-size="14" font-weight="bold">1. ĐỊNH DANH & TỔ CHỨC</text>
+<rect x="678" y="165" width="604" height="2406" rx="10" fill="#F0FDFA" stroke="#E2E8F0" stroke-width="1.5" />
+<text x="696" y="185" fill="#0F766E" font-size="14" font-weight="bold">2. PHÒNG HỌC & TIẾT HỌC</text>
+<rect x="1308" y="165" width="604" height="2406" rx="10" fill="#F0FDF4" stroke="#E2E8F0" stroke-width="1.5" />
+<text x="1326" y="185" fill="#047857" font-size="14" font-weight="bold">3. THIẾT BỊ & TÀI SẢN</text>
+<rect x="1938" y="165" width="604" height="2406" rx="10" fill="#EEF2FF" stroke="#E2E8F0" stroke-width="1.5" />
+<text x="1956" y="185" fill="#4338CA" font-size="14" font-weight="bold">4. ĐẶT PHÒNG & PHÊ DUYỆT</text>
+<rect x="2568" y="165" width="604" height="2406" rx="10" fill="#FEF3C7" stroke="#E2E8F0" stroke-width="1.5" />
+<text x="2586" y="185" fill="#B45309" font-size="14" font-weight="bold">5. VẬN HÀNH & SỰ CỐ</text>
+<rect x="3198" y="165" width="604" height="2406" rx="10" fill="#FFF1F2" stroke="#E2E8F0" stroke-width="1.5" />
+<text x="3216" y="185" fill="#BE123C" font-size="14" font-weight="bold">6. KỶ LUẬT & MINH CHỨNG</text>
+<rect x="3828" y="165" width="604" height="2406" rx="10" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1.5" />
+<text x="3846" y="185" fill="#475569" font-size="14" font-weight="bold">7. CA TRỰC & TIỆN ÍCH</text>
+<rect x="60" y="190" width="580" height="406" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 60 198 Q 60 190 68 190 L 632 190 Q 640 190 640 198 L 640 254 L 60 254 Z" fill="#1E40AF" />
+<text x="78" y="218" fill="#FFFFFF" font-size="20" font-weight="bold">AspNetUsers</text>
+<text x="78" y="240" fill="#E2E8F0" font-size="13">Người dùng hệ thống</text>
+<rect x="76" y="262" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="93" y="276" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="120" y="277" fill="#0F172A" font-size="16" font-weight="bold">Id</text>
+<text x="624" y="277" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="62" y="290" width="576" height="36" fill="#F8FAFC" />
+<rect x="76" y="298" width="34" height="20" rx="4" fill="#10B981" />
+<text x="93" y="312" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">UK</text>
+<text x="120" y="313" fill="#334155" font-size="16" font-weight="normal">UserName</text>
+<text x="624" y="313" fill="#64748B" font-size="14" text-anchor="end">varchar(256)</text>
+<rect x="76" y="334" width="34" height="20" rx="4" fill="#10B981" />
+<text x="93" y="348" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">UK</text>
+<text x="120" y="349" fill="#334155" font-size="16" font-weight="normal">Email</text>
+<text x="624" y="349" fill="#64748B" font-size="14" text-anchor="end">varchar(256)</text>
+<rect x="62" y="362" width="576" height="36" fill="#F8FAFC" />
+<circle cx="93" cy="380" r="4" fill="#94A3B8" />
+<text x="120" y="385" fill="#334155" font-size="16" font-weight="normal">CardCode</text>
+<text x="624" y="385" fill="#64748B" font-size="14" text-anchor="end">varchar(50) (MSSV)</text>
+<circle cx="93" cy="416" r="4" fill="#94A3B8" />
+<text x="120" y="421" fill="#334155" font-size="16" font-weight="normal">FullName</text>
+<text x="624" y="421" fill="#64748B" font-size="14" text-anchor="end">varchar(255)</text>
+<rect x="62" y="434" width="576" height="36" fill="#F8FAFC" />
+<circle cx="93" cy="452" r="4" fill="#94A3B8" />
+<text x="120" y="457" fill="#334155" font-size="16" font-weight="normal">PhoneNumber</text>
+<text x="624" y="457" fill="#64748B" font-size="14" text-anchor="end">varchar(50)</text>
+<rect x="76" y="478" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="93" y="492" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="120" y="493" fill="#0F172A" font-size="16" font-weight="bold">DepartmentId</text>
+<text x="624" y="493" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="62" y="506" width="576" height="36" fill="#F8FAFC" />
+<circle cx="93" cy="524" r="4" fill="#94A3B8" />
+<text x="120" y="529" fill="#334155" font-size="16" font-weight="normal">Status</text>
+<text x="624" y="529" fill="#64748B" font-size="14" text-anchor="end">varchar(50)</text>
+<circle cx="93" cy="560" r="4" fill="#94A3B8" />
+<text x="120" y="565" fill="#334155" font-size="16" font-weight="normal">IsDeleted</text>
+<text x="624" y="565" fill="#64748B" font-size="14" text-anchor="end">boolean (Soft)</text>
+<rect x="60" y="626" width="580" height="190" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 60 634 Q 60 626 68 626 L 632 626 Q 640 626 640 634 L 640 690 L 60 690 Z" fill="#1E40AF" />
+<text x="78" y="654" fill="#FFFFFF" font-size="20" font-weight="bold">AspNetRoles</text>
+<text x="78" y="676" fill="#E2E8F0" font-size="13">Vai trò hệ thống (RBAC)</text>
+<rect x="76" y="698" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="93" y="712" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="120" y="713" fill="#0F172A" font-size="16" font-weight="bold">Id</text>
+<text x="624" y="713" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="62" y="726" width="576" height="36" fill="#F8FAFC" />
+<rect x="76" y="734" width="34" height="20" rx="4" fill="#10B981" />
+<text x="93" y="748" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">UK</text>
+<text x="120" y="749" fill="#334155" font-size="16" font-weight="normal">Name</text>
+<text x="624" y="749" fill="#64748B" font-size="14" text-anchor="end">varchar(256)</text>
+<circle cx="93" cy="780" r="4" fill="#94A3B8" />
+<text x="120" y="785" fill="#334155" font-size="16" font-weight="normal">NormalizedName</text>
+<text x="624" y="785" fill="#64748B" font-size="14" text-anchor="end">varchar(256)</text>
+<rect x="60" y="846" width="580" height="154" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 60 854 Q 60 846 68 846 L 632 846 Q 640 846 640 854 L 640 910 L 60 910 Z" fill="#1E40AF" />
+<text x="78" y="874" fill="#FFFFFF" font-size="20" font-weight="bold">AspNetUserRoles</text>
+<text x="78" y="896" fill="#E2E8F0" font-size="13">Gán vai trò người dùng</text>
+<rect x="76" y="918" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="93" y="932" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="120" y="933" fill="#0F172A" font-size="16" font-weight="bold">UserId</text>
+<text x="624" y="933" fill="#64748B" font-size="14" text-anchor="end">int (PK,FK)</text>
+<rect x="62" y="946" width="576" height="36" fill="#F8FAFC" />
+<rect x="76" y="954" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="93" y="968" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="120" y="969" fill="#0F172A" font-size="16" font-weight="bold">RoleId</text>
+<text x="624" y="969" fill="#64748B" font-size="14" text-anchor="end">int (PK,FK)</text>
+<rect x="60" y="1030" width="580" height="226" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 60 1038 Q 60 1030 68 1030 L 632 1030 Q 640 1030 640 1038 L 640 1094 L 60 1094 Z" fill="#1E40AF" />
+<text x="78" y="1058" fill="#FFFFFF" font-size="20" font-weight="bold">Departments</text>
+<text x="78" y="1080" fill="#E2E8F0" font-size="13">Khoa / Phòng ban HUIT</text>
+<rect x="76" y="1102" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="93" y="1116" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="120" y="1117" fill="#0F172A" font-size="16" font-weight="bold">Id</text>
+<text x="624" y="1117" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="62" y="1130" width="576" height="36" fill="#F8FAFC" />
+<circle cx="93" cy="1148" r="4" fill="#94A3B8" />
+<text x="120" y="1153" fill="#334155" font-size="16" font-weight="normal">Name</text>
+<text x="624" y="1153" fill="#64748B" font-size="14" text-anchor="end">varchar(255)</text>
+<circle cx="93" cy="1184" r="4" fill="#94A3B8" />
+<text x="120" y="1189" fill="#334155" font-size="16" font-weight="normal">Type</text>
+<text x="624" y="1189" fill="#64748B" font-size="14" text-anchor="end">varchar(100)</text>
+<rect x="62" y="1202" width="576" height="36" fill="#F8FAFC" />
+<circle cx="93" cy="1220" r="4" fill="#94A3B8" />
+<text x="120" y="1225" fill="#334155" font-size="16" font-weight="normal">Status</text>
+<text x="624" y="1225" fill="#64748B" font-size="14" text-anchor="end">varchar(50)</text>
+<rect x="60" y="1286" width="580" height="298" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 60 1294 Q 60 1286 68 1286 L 632 1286 Q 640 1286 640 1294 L 640 1350 L 60 1350 Z" fill="#1E40AF" />
+<text x="78" y="1314" fill="#FFFFFF" font-size="20" font-weight="bold">Employees</text>
+<text x="78" y="1336" fill="#E2E8F0" font-size="13">Hồ sơ nhân sự thủ thư</text>
+<rect x="76" y="1358" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="93" y="1372" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="120" y="1373" fill="#0F172A" font-size="16" font-weight="bold">Id</text>
+<text x="624" y="1373" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="62" y="1386" width="576" height="36" fill="#F8FAFC" />
+<rect x="76" y="1394" width="34" height="20" rx="4" fill="#10B981" />
+<text x="93" y="1408" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">UK</text>
+<text x="120" y="1409" fill="#334155" font-size="16" font-weight="normal">Code</text>
+<text x="624" y="1409" fill="#64748B" font-size="14" text-anchor="end">varchar(50)</text>
+<circle cx="93" cy="1440" r="4" fill="#94A3B8" />
+<text x="120" y="1445" fill="#334155" font-size="16" font-weight="normal">Position</text>
+<text x="624" y="1445" fill="#64748B" font-size="14" text-anchor="end">varchar(100)</text>
+<rect x="62" y="1458" width="576" height="36" fill="#F8FAFC" />
+<circle cx="93" cy="1476" r="4" fill="#94A3B8" />
+<text x="120" y="1481" fill="#334155" font-size="16" font-weight="normal">HireDate</text>
+<text x="624" y="1481" fill="#64748B" font-size="14" text-anchor="end">timestamptz</text>
+<circle cx="93" cy="1512" r="4" fill="#94A3B8" />
+<text x="120" y="1517" fill="#334155" font-size="16" font-weight="normal">Status</text>
+<text x="624" y="1517" fill="#64748B" font-size="14" text-anchor="end">varchar(50)</text>
+<rect x="62" y="1530" width="576" height="36" fill="#F8FAFC" />
+<rect x="76" y="1538" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="93" y="1552" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="120" y="1553" fill="#0F172A" font-size="16" font-weight="bold">UserId</text>
+<text x="624" y="1553" fill="#64748B" font-size="14" text-anchor="end">int (FK,UK)</text>
+<rect x="60" y="1614" width="580" height="334" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 60 1622 Q 60 1614 68 1614 L 632 1614 Q 640 1614 640 1622 L 640 1678 L 60 1678 Z" fill="#1E40AF" />
+<text x="78" y="1642" fill="#FFFFFF" font-size="20" font-weight="bold">UserRestrictions</text>
+<text x="78" y="1664" fill="#E2E8F0" font-size="13">Chế tài hạn chế người dùng</text>
+<rect x="76" y="1686" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="93" y="1700" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="120" y="1701" fill="#0F172A" font-size="16" font-weight="bold">Id</text>
+<text x="624" y="1701" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="62" y="1714" width="576" height="36" fill="#F8FAFC" />
+<rect x="76" y="1722" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="93" y="1736" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="120" y="1737" fill="#0F172A" font-size="16" font-weight="bold">UserId</text>
+<text x="624" y="1737" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<circle cx="93" cy="1768" r="4" fill="#94A3B8" />
+<text x="120" y="1773" fill="#334155" font-size="16" font-weight="normal">RestrictionType</text>
+<text x="624" y="1773" fill="#64748B" font-size="14" text-anchor="end">varchar(50)</text>
+<rect x="62" y="1786" width="576" height="36" fill="#F8FAFC" />
+<circle cx="93" cy="1804" r="4" fill="#94A3B8" />
+<text x="120" y="1809" fill="#334155" font-size="16" font-weight="normal">Reason</text>
+<text x="624" y="1809" fill="#64748B" font-size="14" text-anchor="end">text</text>
+<circle cx="93" cy="1840" r="4" fill="#94A3B8" />
+<text x="120" y="1845" fill="#334155" font-size="16" font-weight="normal">StartAt</text>
+<text x="624" y="1845" fill="#64748B" font-size="14" text-anchor="end">timestamptz</text>
+<rect x="62" y="1858" width="576" height="36" fill="#F8FAFC" />
+<circle cx="93" cy="1876" r="4" fill="#94A3B8" />
+<text x="120" y="1881" fill="#334155" font-size="16" font-weight="normal">EndAt</text>
+<text x="624" y="1881" fill="#64748B" font-size="14" text-anchor="end">timestamptz</text>
+<circle cx="93" cy="1912" r="4" fill="#94A3B8" />
+<text x="120" y="1917" fill="#334155" font-size="16" font-weight="normal">Status</text>
+<text x="624" y="1917" fill="#64748B" font-size="14" text-anchor="end">varchar(50)</text>
+<rect x="690" y="190" width="580" height="298" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 690 198 Q 690 190 698 190 L 1262 190 Q 1270 190 1270 198 L 1270 254 L 690 254 Z" fill="#0F766E" />
+<text x="708" y="218" fill="#FFFFFF" font-size="20" font-weight="bold">RoomTypes</text>
+<text x="708" y="240" fill="#E2E8F0" font-size="13">Loại phòng học / Hội thảo</text>
+<rect x="706" y="262" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="723" y="276" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="750" y="277" fill="#0F172A" font-size="16" font-weight="bold">Id</text>
+<text x="1254" y="277" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="692" y="290" width="576" height="36" fill="#F8FAFC" />
+<circle cx="723" cy="308" r="4" fill="#94A3B8" />
+<text x="750" y="313" fill="#334155" font-size="16" font-weight="normal">Name</text>
+<text x="1254" y="313" fill="#64748B" font-size="14" text-anchor="end">varchar(255)</text>
+<circle cx="723" cy="344" r="4" fill="#94A3B8" />
+<text x="750" y="349" fill="#334155" font-size="16" font-weight="normal">Description</text>
+<text x="1254" y="349" fill="#64748B" font-size="14" text-anchor="end">text</text>
+<rect x="692" y="362" width="576" height="36" fill="#F8FAFC" />
+<circle cx="723" cy="380" r="4" fill="#94A3B8" />
+<text x="750" y="385" fill="#334155" font-size="16" font-weight="normal">DefaultCapacity</text>
+<text x="1254" y="385" fill="#64748B" font-size="14" text-anchor="end">int (>0)</text>
+<rect x="706" y="406" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="723" y="420" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="750" y="421" fill="#0F172A" font-size="16" font-weight="bold">DepartmentId</text>
+<text x="1254" y="421" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="692" y="434" width="576" height="36" fill="#F8FAFC" />
+<circle cx="723" cy="452" r="4" fill="#94A3B8" />
+<text x="750" y="457" fill="#334155" font-size="16" font-weight="normal">Status</text>
+<text x="1254" y="457" fill="#64748B" font-size="14" text-anchor="end">varchar(50)</text>
+<rect x="690" y="518" width="580" height="406" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 690 526 Q 690 518 698 518 L 1262 518 Q 1270 518 1270 526 L 1270 582 L 690 582 Z" fill="#0F766E" />
+<text x="708" y="546" fill="#FFFFFF" font-size="20" font-weight="bold">Rooms</text>
+<text x="708" y="568" fill="#E2E8F0" font-size="13">Phòng học thư viện</text>
+<rect x="706" y="590" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="723" y="604" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="750" y="605" fill="#0F172A" font-size="16" font-weight="bold">Id</text>
+<text x="1254" y="605" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="692" y="618" width="576" height="36" fill="#F8FAFC" />
+<rect x="706" y="626" width="34" height="20" rx="4" fill="#10B981" />
+<text x="723" y="640" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">UK</text>
+<text x="750" y="641" fill="#334155" font-size="16" font-weight="normal">RoomCode</text>
+<text x="1254" y="641" fill="#64748B" font-size="14" text-anchor="end">varchar(50)</text>
+<circle cx="723" cy="672" r="4" fill="#94A3B8" />
+<text x="750" y="677" fill="#334155" font-size="16" font-weight="normal">Name</text>
+<text x="1254" y="677" fill="#64748B" font-size="14" text-anchor="end">varchar(255)</text>
+<rect x="692" y="690" width="576" height="36" fill="#F8FAFC" />
+<rect x="706" y="698" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="723" y="712" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="750" y="713" fill="#0F172A" font-size="16" font-weight="bold">RoomTypeId</text>
+<text x="1254" y="713" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<circle cx="723" cy="744" r="4" fill="#94A3B8" />
+<text x="750" y="749" fill="#334155" font-size="16" font-weight="normal">Floor</text>
+<text x="1254" y="749" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="692" y="762" width="576" height="36" fill="#F8FAFC" />
+<circle cx="723" cy="780" r="4" fill="#94A3B8" />
+<text x="750" y="785" fill="#334155" font-size="16" font-weight="normal">Building</text>
+<text x="1254" y="785" fill="#64748B" font-size="14" text-anchor="end">varchar(50)</text>
+<circle cx="723" cy="816" r="4" fill="#94A3B8" />
+<text x="750" y="821" fill="#334155" font-size="16" font-weight="normal">Capacity</text>
+<text x="1254" y="821" fill="#64748B" font-size="14" text-anchor="end">int (>0)</text>
+<rect x="692" y="834" width="576" height="36" fill="#F8FAFC" />
+<circle cx="723" cy="852" r="4" fill="#94A3B8" />
+<text x="750" y="857" fill="#334155" font-size="16" font-weight="normal">Status</text>
+<text x="1254" y="857" fill="#64748B" font-size="14" text-anchor="end">varchar(50) (Enum)</text>
+<circle cx="723" cy="888" r="4" fill="#94A3B8" />
+<text x="750" y="893" fill="#334155" font-size="16" font-weight="normal">IsDeleted</text>
+<text x="1254" y="893" fill="#64748B" font-size="14" text-anchor="end">boolean (Soft)</text>
+<rect x="690" y="954" width="580" height="298" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 690 962 Q 690 954 698 954 L 1262 954 Q 1270 954 1270 962 L 1270 1018 L 690 1018 Z" fill="#0F766E" />
+<text x="708" y="982" fill="#FFFFFF" font-size="20" font-weight="bold">Periods</text>
+<text x="708" y="1004" fill="#E2E8F0" font-size="13">Ca tiết học chuẩn HUIT</text>
+<rect x="706" y="1026" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="723" y="1040" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="750" y="1041" fill="#0F172A" font-size="16" font-weight="bold">Id</text>
+<text x="1254" y="1041" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="692" y="1054" width="576" height="36" fill="#F8FAFC" />
+<rect x="706" y="1062" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="723" y="1076" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="750" y="1077" fill="#0F172A" font-size="16" font-weight="bold">RoomTypeId</text>
+<text x="1254" y="1077" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<circle cx="723" cy="1108" r="4" fill="#94A3B8" />
+<text x="750" y="1113" fill="#334155" font-size="16" font-weight="normal">PeriodNumber</text>
+<text x="1254" y="1113" fill="#64748B" font-size="14" text-anchor="end">int (1..12)</text>
+<rect x="692" y="1126" width="576" height="36" fill="#F8FAFC" />
+<circle cx="723" cy="1144" r="4" fill="#94A3B8" />
+<text x="750" y="1149" fill="#334155" font-size="16" font-weight="normal">StartTime</text>
+<text x="1254" y="1149" fill="#64748B" font-size="14" text-anchor="end">time</text>
+<circle cx="723" cy="1180" r="4" fill="#94A3B8" />
+<text x="750" y="1185" fill="#334155" font-size="16" font-weight="normal">EndTime</text>
+<text x="1254" y="1185" fill="#64748B" font-size="14" text-anchor="end">time</text>
+<rect x="692" y="1198" width="576" height="36" fill="#F8FAFC" />
+<circle cx="723" cy="1216" r="4" fill="#94A3B8" />
+<text x="750" y="1221" fill="#334155" font-size="16" font-weight="normal">Name</text>
+<text x="1254" y="1221" fill="#64748B" font-size="14" text-anchor="end">varchar(100)</text>
+<rect x="690" y="1282" width="580" height="226" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 690 1290 Q 690 1282 698 1282 L 1262 1282 Q 1270 1282 1270 1290 L 1270 1346 L 690 1346 Z" fill="#0F766E" />
+<text x="708" y="1310" fill="#FFFFFF" font-size="20" font-weight="bold">UsageConditions</text>
+<text x="708" y="1332" fill="#E2E8F0" font-size="13">Quy định & Điều kiện mượn</text>
+<rect x="706" y="1354" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="723" y="1368" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="750" y="1369" fill="#0F172A" font-size="16" font-weight="bold">Id</text>
+<text x="1254" y="1369" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="692" y="1382" width="576" height="36" fill="#F8FAFC" />
+<rect x="706" y="1390" width="34" height="20" rx="4" fill="#10B981" />
+<text x="723" y="1404" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">UK</text>
+<text x="750" y="1405" fill="#334155" font-size="16" font-weight="normal">Code</text>
+<text x="1254" y="1405" fill="#64748B" font-size="14" text-anchor="end">varchar(50)</text>
+<circle cx="723" cy="1436" r="4" fill="#94A3B8" />
+<text x="750" y="1441" fill="#334155" font-size="16" font-weight="normal">Name</text>
+<text x="1254" y="1441" fill="#64748B" font-size="14" text-anchor="end">varchar(255)</text>
+<rect x="692" y="1454" width="576" height="36" fill="#F8FAFC" />
+<circle cx="723" cy="1472" r="4" fill="#94A3B8" />
+<text x="750" y="1477" fill="#334155" font-size="16" font-weight="normal">Type</text>
+<text x="1254" y="1477" fill="#64748B" font-size="14" text-anchor="end">varchar(50)</text>
+<rect x="690" y="1538" width="580" height="226" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 690 1546 Q 690 1538 698 1538 L 1262 1538 Q 1270 1538 1270 1546 L 1270 1602 L 690 1602 Z" fill="#0F766E" />
+<text x="708" y="1566" fill="#FFFFFF" font-size="20" font-weight="bold">RoomTypeConditions</text>
+<text x="708" y="1588" fill="#E2E8F0" font-size="13">Ràng buộc theo loại phòng</text>
+<rect x="706" y="1610" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="723" y="1624" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="750" y="1625" fill="#0F172A" font-size="16" font-weight="bold">RoomTypeId</text>
+<text x="1254" y="1625" fill="#64748B" font-size="14" text-anchor="end">int (PK,FK)</text>
+<rect x="692" y="1638" width="576" height="36" fill="#F8FAFC" />
+<rect x="706" y="1646" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="723" y="1660" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="750" y="1661" fill="#0F172A" font-size="16" font-weight="bold">UsageConditionId</text>
+<text x="1254" y="1661" fill="#64748B" font-size="14" text-anchor="end">int (PK,FK)</text>
+<circle cx="723" cy="1692" r="4" fill="#94A3B8" />
+<text x="750" y="1697" fill="#334155" font-size="16" font-weight="normal">Value</text>
+<text x="1254" y="1697" fill="#64748B" font-size="14" text-anchor="end">varchar(255)</text>
+<rect x="692" y="1710" width="576" height="36" fill="#F8FAFC" />
+<circle cx="723" cy="1728" r="4" fill="#94A3B8" />
+<text x="750" y="1733" fill="#334155" font-size="16" font-weight="normal">IsRequired</text>
+<text x="1254" y="1733" fill="#64748B" font-size="14" text-anchor="end">boolean</text>
+<rect x="1320" y="190" width="580" height="298" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 1320 198 Q 1320 190 1328 190 L 1892 190 Q 1900 190 1900 198 L 1900 254 L 1320 254 Z" fill="#047857" />
+<text x="1338" y="218" fill="#FFFFFF" font-size="20" font-weight="bold">Equipments</text>
+<text x="1338" y="240" fill="#E2E8F0" font-size="13">Trang thiết bị phòng</text>
+<rect x="1336" y="262" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="1353" y="276" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="1380" y="277" fill="#0F172A" font-size="16" font-weight="bold">Id</text>
+<text x="1884" y="277" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="1322" y="290" width="576" height="36" fill="#F8FAFC" />
+<rect x="1336" y="298" width="34" height="20" rx="4" fill="#10B981" />
+<text x="1353" y="312" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">UK</text>
+<text x="1380" y="313" fill="#334155" font-size="16" font-weight="normal">Code</text>
+<text x="1884" y="313" fill="#64748B" font-size="14" text-anchor="end">varchar(50)</text>
+<circle cx="1353" cy="344" r="4" fill="#94A3B8" />
+<text x="1380" y="349" fill="#334155" font-size="16" font-weight="normal">Name</text>
+<text x="1884" y="349" fill="#64748B" font-size="14" text-anchor="end">varchar(255)</text>
+<rect x="1322" y="362" width="576" height="36" fill="#F8FAFC" />
+<circle cx="1353" cy="380" r="4" fill="#94A3B8" />
+<text x="1380" y="385" fill="#334155" font-size="16" font-weight="normal">PurchaseDate</text>
+<text x="1884" y="385" fill="#64748B" font-size="14" text-anchor="end">timestamptz</text>
+<circle cx="1353" cy="416" r="4" fill="#94A3B8" />
+<text x="1380" y="421" fill="#334155" font-size="16" font-weight="normal">Status</text>
+<text x="1884" y="421" fill="#64748B" font-size="14" text-anchor="end">varchar(50)</text>
+<rect x="1322" y="434" width="576" height="36" fill="#F8FAFC" />
+<rect x="1336" y="442" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="1353" y="456" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="1380" y="457" fill="#0F172A" font-size="16" font-weight="bold">CategoryId</text>
+<text x="1884" y="457" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="1320" y="518" width="580" height="190" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 1320 526 Q 1320 518 1328 518 L 1892 518 Q 1900 518 1900 526 L 1900 582 L 1320 582 Z" fill="#047857" />
+<text x="1338" y="546" fill="#FFFFFF" font-size="20" font-weight="bold">EquipmentCategories</text>
+<text x="1338" y="568" fill="#E2E8F0" font-size="13">Nhóm loại thiết bị</text>
+<rect x="1336" y="590" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="1353" y="604" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="1380" y="605" fill="#0F172A" font-size="16" font-weight="bold">Id</text>
+<text x="1884" y="605" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="1322" y="618" width="576" height="36" fill="#F8FAFC" />
+<circle cx="1353" cy="636" r="4" fill="#94A3B8" />
+<text x="1380" y="641" fill="#334155" font-size="16" font-weight="normal">Name</text>
+<text x="1884" y="641" fill="#64748B" font-size="14" text-anchor="end">varchar(255)</text>
+<circle cx="1353" cy="672" r="4" fill="#94A3B8" />
+<text x="1380" y="677" fill="#334155" font-size="16" font-weight="normal">Description</text>
+<text x="1884" y="677" fill="#64748B" font-size="14" text-anchor="end">text</text>
+<rect x="1320" y="738" width="580" height="262" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 1320 746 Q 1320 738 1328 738 L 1892 738 Q 1900 738 1900 746 L 1900 802 L 1320 802 Z" fill="#047857" />
+<text x="1338" y="766" fill="#FFFFFF" font-size="20" font-weight="bold">RoomEquipments</text>
+<text x="1338" y="788" fill="#E2E8F0" font-size="13">Lắp đặt thiết bị vào phòng</text>
+<rect x="1336" y="810" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="1353" y="824" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="1380" y="825" fill="#0F172A" font-size="16" font-weight="bold">RoomId</text>
+<text x="1884" y="825" fill="#64748B" font-size="14" text-anchor="end">int (PK,FK)</text>
+<rect x="1322" y="838" width="576" height="36" fill="#F8FAFC" />
+<rect x="1336" y="846" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="1353" y="860" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="1380" y="861" fill="#0F172A" font-size="16" font-weight="bold">EquipmentId</text>
+<text x="1884" y="861" fill="#64748B" font-size="14" text-anchor="end">int (PK,FK)</text>
+<circle cx="1353" cy="892" r="4" fill="#94A3B8" />
+<text x="1380" y="897" fill="#334155" font-size="16" font-weight="normal">AssignedDate</text>
+<text x="1884" y="897" fill="#64748B" font-size="14" text-anchor="end">timestamptz</text>
+<rect x="1322" y="910" width="576" height="36" fill="#F8FAFC" />
+<circle cx="1353" cy="928" r="4" fill="#94A3B8" />
+<text x="1380" y="933" fill="#334155" font-size="16" font-weight="normal">Quantity</text>
+<text x="1884" y="933" fill="#64748B" font-size="14" text-anchor="end">int (>0)</text>
+<circle cx="1353" cy="964" r="4" fill="#94A3B8" />
+<text x="1380" y="969" fill="#334155" font-size="16" font-weight="normal">Status</text>
+<text x="1884" y="969" fill="#64748B" font-size="14" text-anchor="end">varchar(50)</text>
+<rect x="1320" y="1030" width="580" height="262" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 1320 1038 Q 1320 1030 1328 1030 L 1892 1030 Q 1900 1030 1900 1038 L 1900 1094 L 1320 1094 Z" fill="#047857" />
+<text x="1338" y="1058" fill="#FFFFFF" font-size="20" font-weight="bold">MaintenanceRecords</text>
+<text x="1338" y="1080" fill="#E2E8F0" font-size="13">Nhật ký bảo dưỡng thiết bị</text>
+<rect x="1336" y="1102" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="1353" y="1116" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="1380" y="1117" fill="#0F172A" font-size="16" font-weight="bold">Id</text>
+<text x="1884" y="1117" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="1322" y="1130" width="576" height="36" fill="#F8FAFC" />
+<rect x="1336" y="1138" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="1353" y="1152" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="1380" y="1153" fill="#0F172A" font-size="16" font-weight="bold">EquipmentId</text>
+<text x="1884" y="1153" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<circle cx="1353" cy="1184" r="4" fill="#94A3B8" />
+<text x="1380" y="1189" fill="#334155" font-size="16" font-weight="normal">IssueType</text>
+<text x="1884" y="1189" fill="#64748B" font-size="14" text-anchor="end">varchar(100)</text>
+<rect x="1322" y="1202" width="576" height="36" fill="#F8FAFC" />
+<circle cx="1353" cy="1220" r="4" fill="#94A3B8" />
+<text x="1380" y="1225" fill="#334155" font-size="16" font-weight="normal">DetectedDate</text>
+<text x="1884" y="1225" fill="#64748B" font-size="14" text-anchor="end">timestamptz</text>
+<circle cx="1353" cy="1256" r="4" fill="#94A3B8" />
+<text x="1380" y="1261" fill="#334155" font-size="16" font-weight="normal">Status</text>
+<text x="1884" y="1261" fill="#64748B" font-size="14" text-anchor="end">varchar(50)</text>
+<rect x="1950" y="190" width="580" height="586" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 1950 198 Q 1950 190 1958 190 L 2522 190 Q 2530 190 2530 198 L 2530 254 L 1950 254 Z" fill="#4338CA" />
+<text x="1968" y="218" fill="#FFFFFF" font-size="20" font-weight="bold">Bookings</text>
+<text x="1968" y="240" fill="#E2E8F0" font-size="13">Đơn đặt phòng tổng thể</text>
+<rect x="1966" y="262" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="1983" y="276" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="2010" y="277" fill="#0F172A" font-size="16" font-weight="bold">Id</text>
+<text x="2514" y="277" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="1952" y="290" width="576" height="36" fill="#F8FAFC" />
+<rect x="1966" y="298" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="1983" y="312" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="2010" y="313" fill="#0F172A" font-size="16" font-weight="bold">UserId</text>
+<text x="2514" y="313" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<circle cx="1983" cy="344" r="4" fill="#94A3B8" />
+<text x="2010" y="349" fill="#334155" font-size="16" font-weight="normal">ActivityName</text>
+<text x="2514" y="349" fill="#64748B" font-size="14" text-anchor="end">varchar(255)</text>
+<rect x="1952" y="362" width="576" height="36" fill="#F8FAFC" />
+<circle cx="1983" cy="380" r="4" fill="#94A3B8" />
+<text x="2010" y="385" fill="#334155" font-size="16" font-weight="normal">Purpose</text>
+<text x="2514" y="385" fill="#64748B" font-size="14" text-anchor="end">text</text>
+<circle cx="1983" cy="416" r="4" fill="#94A3B8" />
+<text x="2010" y="421" fill="#334155" font-size="16" font-weight="normal">GuestCount</text>
+<text x="2514" y="421" fill="#64748B" font-size="14" text-anchor="end">int (>0)</text>
+<rect x="1952" y="434" width="576" height="36" fill="#F8FAFC" />
+<circle cx="1983" cy="452" r="4" fill="#94A3B8" />
+<text x="2010" y="457" fill="#334155" font-size="16" font-weight="normal">RequestedAt</text>
+<text x="2514" y="457" fill="#64748B" font-size="14" text-anchor="end">timestamptz</text>
+<circle cx="1983" cy="488" r="4" fill="#94A3B8" />
+<text x="2010" y="493" fill="#334155" font-size="16" font-weight="normal">Status</text>
+<text x="2514" y="493" fill="#64748B" font-size="14" text-anchor="end">varchar(50) (Enum)</text>
+<rect x="1952" y="506" width="576" height="36" fill="#F8FAFC" />
+<circle cx="1983" cy="524" r="4" fill="#94A3B8" />
+<text x="2010" y="529" fill="#334155" font-size="16" font-weight="normal">ApprovalMode</text>
+<text x="2514" y="529" fill="#64748B" font-size="14" text-anchor="end">varchar(20) (MANUAL/AUTO)</text>
+<rect x="1966" y="550" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="1983" y="564" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="2010" y="565" fill="#0F172A" font-size="16" font-weight="bold">ApprovedByUserId</text>
+<text x="2514" y="565" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="1952" y="578" width="576" height="36" fill="#F8FAFC" />
+<circle cx="1983" cy="596" r="4" fill="#94A3B8" />
+<text x="2010" y="601" fill="#334155" font-size="16" font-weight="normal">ApprovedAt</text>
+<text x="2514" y="601" fill="#64748B" font-size="14" text-anchor="end">timestamptz</text>
+<circle cx="1983" cy="632" r="4" fill="#94A3B8" />
+<text x="2010" y="637" fill="#334155" font-size="16" font-weight="normal">CheckedInAt</text>
+<text x="2514" y="637" fill="#64748B" font-size="14" text-anchor="end">timestamptz</text>
+<rect x="1952" y="650" width="576" height="36" fill="#F8FAFC" />
+<circle cx="1983" cy="668" r="4" fill="#94A3B8" />
+<text x="2010" y="673" fill="#334155" font-size="16" font-weight="normal">CancelReason</text>
+<text x="2514" y="673" fill="#64748B" font-size="14" text-anchor="end">varchar(255)</text>
+<rect x="1966" y="694" width="34" height="20" rx="4" fill="#10B981" />
+<text x="1983" y="708" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">UK</text>
+<text x="2010" y="709" fill="#334155" font-size="16" font-weight="normal">IdempotencyKey</text>
+<text x="2514" y="709" fill="#64748B" font-size="14" text-anchor="end">varchar(100)</text>
+<rect x="1952" y="722" width="576" height="36" fill="#F8FAFC" />
+<circle cx="1983" cy="740" r="4" fill="#94A3B8" />
+<text x="2010" y="745" fill="#334155" font-size="16" font-weight="normal">IsDeleted</text>
+<text x="2514" y="745" fill="#64748B" font-size="14" text-anchor="end">boolean (Soft)</text>
+<rect x="1950" y="806" width="580" height="514" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 1950 814 Q 1950 806 1958 806 L 2522 806 Q 2530 806 2530 814 L 2530 870 L 1950 870 Z" fill="#4338CA" />
+<text x="1968" y="834" fill="#FFFFFF" font-size="20" font-weight="bold">BookingDetails</text>
+<text x="1968" y="856" fill="#E2E8F0" font-size="13">Chi tiết ca đặt (GiST Exclude)</text>
+<rect x="1966" y="878" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="1983" y="892" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="2010" y="893" fill="#0F172A" font-size="16" font-weight="bold">Id</text>
+<text x="2514" y="893" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="1952" y="906" width="576" height="36" fill="#F8FAFC" />
+<rect x="1966" y="914" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="1983" y="928" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="2010" y="929" fill="#0F172A" font-size="16" font-weight="bold">BookingId</text>
+<text x="2514" y="929" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="1966" y="950" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="1983" y="964" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="2010" y="965" fill="#0F172A" font-size="16" font-weight="bold">RoomId</text>
+<text x="2514" y="965" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="1952" y="978" width="576" height="36" fill="#F8FAFC" />
+<circle cx="1983" cy="996" r="4" fill="#94A3B8" />
+<text x="2010" y="1001" fill="#334155" font-size="16" font-weight="normal">StartAt</text>
+<text x="2514" y="1001" fill="#64748B" font-size="14" text-anchor="end">timestamptz (Range)</text>
+<circle cx="1983" cy="1032" r="4" fill="#94A3B8" />
+<text x="2010" y="1037" fill="#334155" font-size="16" font-weight="normal">EndAt</text>
+<text x="2514" y="1037" fill="#64748B" font-size="14" text-anchor="end">timestamptz (Range)</text>
+<rect x="1952" y="1050" width="576" height="36" fill="#F8FAFC" />
+<rect x="1966" y="1058" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="1983" y="1072" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="2010" y="1073" fill="#0F172A" font-size="16" font-weight="bold">StartPeriodId</text>
+<text x="2514" y="1073" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="1966" y="1094" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="1983" y="1108" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="2010" y="1109" fill="#0F172A" font-size="16" font-weight="bold">EndPeriodId</text>
+<text x="2514" y="1109" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="1952" y="1122" width="576" height="36" fill="#F8FAFC" />
+<circle cx="1983" cy="1140" r="4" fill="#94A3B8" />
+<text x="2010" y="1145" fill="#334155" font-size="16" font-weight="normal">GuestCount</text>
+<text x="2514" y="1145" fill="#64748B" font-size="14" text-anchor="end">int (>0)</text>
+<circle cx="1983" cy="1176" r="4" fill="#94A3B8" />
+<text x="2010" y="1181" fill="#334155" font-size="16" font-weight="normal">Status</text>
+<text x="2514" y="1181" fill="#64748B" font-size="14" text-anchor="end">varchar(50) (Enum)</text>
+<rect x="1952" y="1194" width="576" height="36" fill="#F8FAFC" />
+<circle cx="1983" cy="1212" r="4" fill="#94A3B8" />
+<text x="2010" y="1217" fill="#334155" font-size="16" font-weight="normal">ApprovalMode</text>
+<text x="2514" y="1217" fill="#64748B" font-size="14" text-anchor="end">varchar(20)</text>
+<rect x="1966" y="1238" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="1983" y="1252" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="2010" y="1253" fill="#0F172A" font-size="16" font-weight="bold">ApprovedByUserId</text>
+<text x="2514" y="1253" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="1952" y="1266" width="576" height="36" fill="#F8FAFC" />
+<circle cx="1983" cy="1284" r="4" fill="#94A3B8" />
+<text x="2010" y="1289" fill="#334155" font-size="16" font-weight="normal">IsDeleted</text>
+<text x="2514" y="1289" fill="#64748B" font-size="14" text-anchor="end">boolean (Soft)</text>
+<rect x="1950" y="1350" width="580" height="406" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 1950 1358 Q 1950 1350 1958 1350 L 2522 1350 Q 2530 1350 2530 1358 L 2530 1414 L 1950 1414 Z" fill="#4338CA" />
+<text x="1968" y="1378" fill="#FFFFFF" font-size="20" font-weight="bold">ApprovalHistories</text>
+<text x="1968" y="1400" fill="#E2E8F0" font-size="13">Lịch sử duyệt & Audit trail</text>
+<rect x="1966" y="1422" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="1983" y="1436" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="2010" y="1437" fill="#0F172A" font-size="16" font-weight="bold">Id</text>
+<text x="2514" y="1437" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="1952" y="1450" width="576" height="36" fill="#F8FAFC" />
+<rect x="1966" y="1458" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="1983" y="1472" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="2010" y="1473" fill="#0F172A" font-size="16" font-weight="bold">BookingId</text>
+<text x="2514" y="1473" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="1966" y="1494" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="1983" y="1508" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="2010" y="1509" fill="#0F172A" font-size="16" font-weight="bold">ActorUserId</text>
+<text x="2514" y="1509" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="1952" y="1522" width="576" height="36" fill="#F8FAFC" />
+<rect x="1966" y="1530" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="1983" y="1544" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="2010" y="1545" fill="#0F172A" font-size="16" font-weight="bold">EmployeeId</text>
+<text x="2514" y="1545" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<circle cx="1983" cy="1576" r="4" fill="#94A3B8" />
+<text x="2010" y="1581" fill="#334155" font-size="16" font-weight="normal">Action</text>
+<text x="2514" y="1581" fill="#64748B" font-size="14" text-anchor="end">varchar(50)</text>
+<rect x="1952" y="1594" width="576" height="36" fill="#F8FAFC" />
+<circle cx="1983" cy="1612" r="4" fill="#94A3B8" />
+<text x="2010" y="1617" fill="#334155" font-size="16" font-weight="normal">ApprovalMode</text>
+<text x="2514" y="1617" fill="#64748B" font-size="14" text-anchor="end">varchar(20)</text>
+<circle cx="1983" cy="1648" r="4" fill="#94A3B8" />
+<text x="2010" y="1653" fill="#334155" font-size="16" font-weight="normal">Comments</text>
+<text x="2514" y="1653" fill="#64748B" font-size="14" text-anchor="end">text</text>
+<rect x="1952" y="1666" width="576" height="36" fill="#F8FAFC" />
+<circle cx="1983" cy="1684" r="4" fill="#94A3B8" />
+<text x="2010" y="1689" fill="#334155" font-size="16" font-weight="normal">Level</text>
+<text x="2514" y="1689" fill="#64748B" font-size="14" text-anchor="end">int (1..2)</text>
+<circle cx="1983" cy="1720" r="4" fill="#94A3B8" />
+<text x="2010" y="1725" fill="#334155" font-size="16" font-weight="normal">RecordedAt</text>
+<text x="2514" y="1725" fill="#64748B" font-size="14" text-anchor="end">timestamptz</text>
+<rect x="1950" y="1786" width="580" height="334" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 1950 1794 Q 1950 1786 1958 1786 L 2522 1786 Q 2530 1786 2530 1794 L 2530 1850 L 1950 1850 Z" fill="#4338CA" />
+<text x="1968" y="1814" fill="#FFFFFF" font-size="20" font-weight="bold">BookingExtensions</text>
+<text x="1968" y="1836" fill="#E2E8F0" font-size="13">Gia hạn thời gian sử dụng</text>
+<rect x="1966" y="1858" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="1983" y="1872" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="2010" y="1873" fill="#0F172A" font-size="16" font-weight="bold">Id</text>
+<text x="2514" y="1873" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="1952" y="1886" width="576" height="36" fill="#F8FAFC" />
+<rect x="1966" y="1894" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="1983" y="1908" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="2010" y="1909" fill="#0F172A" font-size="16" font-weight="bold">BookingDetailId</text>
+<text x="2514" y="1909" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="1966" y="1930" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="1983" y="1944" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="2010" y="1945" fill="#0F172A" font-size="16" font-weight="bold">UsageSessionId</text>
+<text x="2514" y="1945" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="1952" y="1958" width="576" height="36" fill="#F8FAFC" />
+<rect x="1966" y="1966" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="1983" y="1980" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="2010" y="1981" fill="#0F172A" font-size="16" font-weight="bold">RequestedByUserId</text>
+<text x="2514" y="1981" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<circle cx="1983" cy="2012" r="4" fill="#94A3B8" />
+<text x="2010" y="2017" fill="#334155" font-size="16" font-weight="normal">PreviousEndAt</text>
+<text x="2514" y="2017" fill="#64748B" font-size="14" text-anchor="end">timestamptz</text>
+<rect x="1952" y="2030" width="576" height="36" fill="#F8FAFC" />
+<circle cx="1983" cy="2048" r="4" fill="#94A3B8" />
+<text x="2010" y="2053" fill="#334155" font-size="16" font-weight="normal">NewEndAt</text>
+<text x="2514" y="2053" fill="#64748B" font-size="14" text-anchor="end">timestamptz</text>
+<circle cx="1983" cy="2084" r="4" fill="#94A3B8" />
+<text x="2010" y="2089" fill="#334155" font-size="16" font-weight="normal">Status</text>
+<text x="2514" y="2089" fill="#64748B" font-size="14" text-anchor="end">varchar(30)</text>
+<rect x="2580" y="190" width="580" height="586" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 2580 198 Q 2580 190 2588 190 L 3152 190 Q 3160 190 3160 198 L 3160 254 L 2580 254 Z" fill="#B45309" />
+<text x="2598" y="218" fill="#FFFFFF" font-size="20" font-weight="bold">UsageSessions</text>
+<text x="2598" y="240" fill="#E2E8F0" font-size="13">Phiên sử dụng phòng thực tế</text>
+<rect x="2596" y="262" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="2613" y="276" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="2640" y="277" fill="#0F172A" font-size="16" font-weight="bold">Id</text>
+<text x="3144" y="277" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="2582" y="290" width="576" height="36" fill="#F8FAFC" />
+<rect x="2596" y="298" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="2613" y="312" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="2640" y="313" fill="#0F172A" font-size="16" font-weight="bold">BookingDetailId</text>
+<text x="3144" y="313" fill="#64748B" font-size="14" text-anchor="end">int (FK,UK)</text>
+<rect x="2596" y="334" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="2613" y="348" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="2640" y="349" fill="#0F172A" font-size="16" font-weight="bold">UserId</text>
+<text x="3144" y="349" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="2582" y="362" width="576" height="36" fill="#F8FAFC" />
+<rect x="2596" y="370" width="34" height="20" rx="4" fill="#10B981" />
+<text x="2613" y="384" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">UK</text>
+<text x="2640" y="385" fill="#334155" font-size="16" font-weight="normal">ConfirmationCode</text>
+<text x="3144" y="385" fill="#64748B" font-size="14" text-anchor="end">varchar(50)</text>
+<circle cx="2613" cy="416" r="4" fill="#94A3B8" />
+<text x="2640" y="421" fill="#334155" font-size="16" font-weight="normal">ActualCheckIn</text>
+<text x="3144" y="421" fill="#64748B" font-size="14" text-anchor="end">timestamptz</text>
+<rect x="2582" y="434" width="576" height="36" fill="#F8FAFC" />
+<circle cx="2613" cy="452" r="4" fill="#94A3B8" />
+<text x="2640" y="457" fill="#334155" font-size="16" font-weight="normal">ActualCheckOut</text>
+<text x="3144" y="457" fill="#64748B" font-size="14" text-anchor="end">timestamptz</text>
+<circle cx="2613" cy="488" r="4" fill="#94A3B8" />
+<text x="2640" y="493" fill="#334155" font-size="16" font-weight="normal">ActualGuestCount</text>
+<text x="3144" y="493" fill="#64748B" font-size="14" text-anchor="end">int (>0)</text>
+<rect x="2582" y="506" width="576" height="36" fill="#F8FAFC" />
+<circle cx="2613" cy="524" r="4" fill="#94A3B8" />
+<text x="2640" y="529" fill="#334155" font-size="16" font-weight="normal">Status</text>
+<text x="3144" y="529" fill="#64748B" font-size="14" text-anchor="end">varchar(50) (Enum)</text>
+<circle cx="2613" cy="560" r="4" fill="#94A3B8" />
+<text x="2640" y="565" fill="#334155" font-size="16" font-weight="normal">CheckinOtpHash</text>
+<text x="3144" y="565" fill="#64748B" font-size="14" text-anchor="end">varchar(255) (SHA256)</text>
+<rect x="2582" y="578" width="576" height="36" fill="#F8FAFC" />
+<circle cx="2613" cy="596" r="4" fill="#94A3B8" />
+<text x="2640" y="601" fill="#334155" font-size="16" font-weight="normal">DevicesOk</text>
+<text x="3144" y="601" fill="#64748B" font-size="14" text-anchor="end">boolean (TC1)</text>
+<circle cx="2613" cy="632" r="4" fill="#94A3B8" />
+<text x="2640" y="637" fill="#334155" font-size="16" font-weight="normal">Cleaned</text>
+<text x="3144" y="637" fill="#64748B" font-size="14" text-anchor="end">boolean (TC2)</text>
+<rect x="2582" y="650" width="576" height="36" fill="#F8FAFC" />
+<circle cx="2613" cy="668" r="4" fill="#94A3B8" />
+<text x="2640" y="673" fill="#334155" font-size="16" font-weight="normal">LightsOff</text>
+<text x="3144" y="673" fill="#64748B" font-size="14" text-anchor="end">boolean (TC3)</text>
+<circle cx="2613" cy="704" r="4" fill="#94A3B8" />
+<text x="2640" y="709" fill="#334155" font-size="16" font-weight="normal">StaffNote</text>
+<text x="3144" y="709" fill="#64748B" font-size="14" text-anchor="end">text</text>
+<rect x="2582" y="722" width="576" height="36" fill="#F8FAFC" />
+<circle cx="2613" cy="740" r="4" fill="#94A3B8" />
+<text x="2640" y="745" fill="#334155" font-size="16" font-weight="normal">IsDeleted</text>
+<text x="3144" y="745" fill="#64748B" font-size="14" text-anchor="end">boolean (Soft)</text>
+<rect x="2580" y="806" width="580" height="406" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 2580 814 Q 2580 806 2588 806 L 3152 806 Q 3160 806 3160 814 L 3160 870 L 2580 870 Z" fill="#B45309" />
+<text x="2598" y="834" fill="#FFFFFF" font-size="20" font-weight="bold">SessionReminders</text>
+<text x="2598" y="856" fill="#E2E8F0" font-size="13">Nhắc nhở nội quy (Quy tắc 3 lần)</text>
+<rect x="2596" y="878" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="2613" y="892" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="2640" y="893" fill="#0F172A" font-size="16" font-weight="bold">Id</text>
+<text x="3144" y="893" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="2582" y="906" width="576" height="36" fill="#F8FAFC" />
+<rect x="2596" y="914" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="2613" y="928" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="2640" y="929" fill="#0F172A" font-size="16" font-weight="bold">UsageSessionId</text>
+<text x="3144" y="929" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="2596" y="950" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="2613" y="964" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="2640" y="965" fill="#0F172A" font-size="16" font-weight="bold">UserId</text>
+<text x="3144" y="965" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="2582" y="978" width="576" height="36" fill="#F8FAFC" />
+<rect x="2596" y="986" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="2613" y="1000" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="2640" y="1001" fill="#0F172A" font-size="16" font-weight="bold">RoomId</text>
+<text x="3144" y="1001" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<circle cx="2613" cy="1032" r="4" fill="#94A3B8" />
+<text x="2640" y="1037" fill="#334155" font-size="16" font-weight="normal">Reason</text>
+<text x="3144" y="1037" fill="#64748B" font-size="14" text-anchor="end">varchar(500)</text>
+<rect x="2582" y="1050" width="576" height="36" fill="#F8FAFC" />
+<circle cx="2613" cy="1068" r="4" fill="#94A3B8" />
+<text x="2640" y="1073" fill="#334155" font-size="16" font-weight="normal">WarningLevel</text>
+<text x="3144" y="1073" fill="#64748B" font-size="14" text-anchor="end">int (1..4)</text>
+<circle cx="2613" cy="1104" r="4" fill="#94A3B8" />
+<text x="2640" y="1109" fill="#334155" font-size="16" font-weight="normal">RemindedByStaff</text>
+<text x="3144" y="1109" fill="#64748B" font-size="14" text-anchor="end">varchar(255)</text>
+<rect x="2582" y="1122" width="576" height="36" fill="#F8FAFC" />
+<circle cx="2613" cy="1140" r="4" fill="#94A3B8" />
+<text x="2640" y="1145" fill="#334155" font-size="16" font-weight="normal">EscalatedToViolation</text>
+<text x="3144" y="1145" fill="#64748B" font-size="14" text-anchor="end">boolean</text>
+<rect x="2596" y="1166" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="2613" y="1180" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="2640" y="1181" fill="#0F172A" font-size="16" font-weight="bold">ViolationRecordId</text>
+<text x="3144" y="1181" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="2580" y="1242" width="580" height="514" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 2580 1250 Q 2580 1242 2588 1242 L 3152 1242 Q 3160 1242 3160 1250 L 3160 1306 L 2580 1306 Z" fill="#B45309" />
+<text x="2598" y="1270" fill="#FFFFFF" font-size="20" font-weight="bold">IncidentReports</text>
+<text x="2598" y="1292" fill="#E2E8F0" font-size="13">Sự cố kỹ thuật & Khắc phục 1 chạm</text>
+<rect x="2596" y="1314" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="2613" y="1328" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="2640" y="1329" fill="#0F172A" font-size="16" font-weight="bold">Id</text>
+<text x="3144" y="1329" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="2582" y="1342" width="576" height="36" fill="#F8FAFC" />
+<rect x="2596" y="1350" width="34" height="20" rx="4" fill="#10B981" />
+<text x="2613" y="1364" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">UK</text>
+<text x="2640" y="1365" fill="#334155" font-size="16" font-weight="normal">Code</text>
+<text x="3144" y="1365" fill="#64748B" font-size="14" text-anchor="end">varchar(50)</text>
+<circle cx="2613" cy="1396" r="4" fill="#94A3B8" />
+<text x="2640" y="1401" fill="#334155" font-size="16" font-weight="normal">Title</text>
+<text x="3144" y="1401" fill="#64748B" font-size="14" text-anchor="end">varchar(150)</text>
+<rect x="2582" y="1414" width="576" height="36" fill="#F8FAFC" />
+<circle cx="2613" cy="1432" r="4" fill="#94A3B8" />
+<text x="2640" y="1437" fill="#334155" font-size="16" font-weight="normal">TargetType</text>
+<text x="3144" y="1437" fill="#64748B" font-size="14" text-anchor="end">varchar(50) (Phòng/TB)</text>
+<circle cx="2613" cy="1468" r="4" fill="#94A3B8" />
+<text x="2640" y="1473" fill="#334155" font-size="16" font-weight="normal">Severity</text>
+<text x="3144" y="1473" fill="#64748B" font-size="14" text-anchor="end">varchar(50) (Khẩn cấp)</text>
+<rect x="2582" y="1486" width="576" height="36" fill="#F8FAFC" />
+<circle cx="2613" cy="1504" r="4" fill="#94A3B8" />
+<text x="2640" y="1509" fill="#334155" font-size="16" font-weight="normal">Status</text>
+<text x="3144" y="1509" fill="#64748B" font-size="14" text-anchor="end">varchar(50) (Enum)</text>
+<rect x="2596" y="1530" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="2613" y="1544" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="2640" y="1545" fill="#0F172A" font-size="16" font-weight="bold">RoomId</text>
+<text x="3144" y="1545" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="2582" y="1558" width="576" height="36" fill="#F8FAFC" />
+<rect x="2596" y="1566" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="2613" y="1580" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="2640" y="1581" fill="#0F172A" font-size="16" font-weight="bold">UsageSessionId</text>
+<text x="3144" y="1581" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="2596" y="1602" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="2613" y="1616" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="2640" y="1617" fill="#0F172A" font-size="16" font-weight="bold">EquipmentId</text>
+<text x="3144" y="1617" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="2582" y="1630" width="576" height="36" fill="#F8FAFC" />
+<circle cx="2613" cy="1648" r="4" fill="#94A3B8" />
+<text x="2640" y="1653" fill="#334155" font-size="16" font-weight="normal">AssignedTechnician</text>
+<text x="3144" y="1653" fill="#64748B" font-size="14" text-anchor="end">varchar(100)</text>
+<circle cx="2613" cy="1684" r="4" fill="#94A3B8" />
+<text x="2640" y="1689" fill="#334155" font-size="16" font-weight="normal">ResolutionNotes</text>
+<text x="3144" y="1689" fill="#64748B" font-size="14" text-anchor="end">text</text>
+<rect x="2582" y="1702" width="576" height="36" fill="#F8FAFC" />
+<circle cx="2613" cy="1720" r="4" fill="#94A3B8" />
+<text x="2640" y="1725" fill="#334155" font-size="16" font-weight="normal">ResolvedAt</text>
+<text x="3144" y="1725" fill="#64748B" font-size="14" text-anchor="end">timestamptz</text>
+<rect x="2580" y="1786" width="580" height="298" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 2580 1794 Q 2580 1786 2588 1786 L 3152 1786 Q 3160 1786 3160 1794 L 3160 1850 L 2580 1850 Z" fill="#B45309" />
+<text x="2598" y="1814" fill="#FFFFFF" font-size="20" font-weight="bold">EquipmentConditionLogs</text>
+<text x="2598" y="1836" fill="#E2E8F0" font-size="13">Hiện trạng thiết bị bàn giao</text>
+<rect x="2596" y="1858" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="2613" y="1872" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="2640" y="1873" fill="#0F172A" font-size="16" font-weight="bold">Id</text>
+<text x="3144" y="1873" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="2582" y="1886" width="576" height="36" fill="#F8FAFC" />
+<rect x="2596" y="1894" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="2613" y="1908" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="2640" y="1909" fill="#0F172A" font-size="16" font-weight="bold">UsageSessionId</text>
+<text x="3144" y="1909" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="2596" y="1930" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="2613" y="1944" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="2640" y="1945" fill="#0F172A" font-size="16" font-weight="bold">EquipmentId</text>
+<text x="3144" y="1945" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="2582" y="1958" width="576" height="36" fill="#F8FAFC" />
+<circle cx="2613" cy="1976" r="4" fill="#94A3B8" />
+<text x="2640" y="1981" fill="#334155" font-size="16" font-weight="normal">ConditionBefore</text>
+<text x="3144" y="1981" fill="#64748B" font-size="14" text-anchor="end">varchar(100)</text>
+<circle cx="2613" cy="2012" r="4" fill="#94A3B8" />
+<text x="2640" y="2017" fill="#334155" font-size="16" font-weight="normal">ConditionAfter</text>
+<text x="3144" y="2017" fill="#64748B" font-size="14" text-anchor="end">varchar(100)</text>
+<rect x="2582" y="2030" width="576" height="36" fill="#F8FAFC" />
+<circle cx="2613" cy="2048" r="4" fill="#94A3B8" />
+<text x="2640" y="2053" fill="#334155" font-size="16" font-weight="normal">Note</text>
+<text x="3144" y="2053" fill="#64748B" font-size="14" text-anchor="end">text</text>
+<rect x="2580" y="2114" width="580" height="262" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 2580 2122 Q 2580 2114 2588 2114 L 3152 2114 Q 3160 2114 3160 2122 L 3160 2178 L 2580 2178 Z" fill="#B45309" />
+<text x="2598" y="2142" fill="#FFFFFF" font-size="20" font-weight="bold">Feedbacks</text>
+<text x="2598" y="2164" fill="#E2E8F0" font-size="13">Đánh giá & Phản hồi độc giả</text>
+<rect x="2596" y="2186" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="2613" y="2200" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="2640" y="2201" fill="#0F172A" font-size="16" font-weight="bold">Id</text>
+<text x="3144" y="2201" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="2582" y="2214" width="576" height="36" fill="#F8FAFC" />
+<rect x="2596" y="2222" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="2613" y="2236" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="2640" y="2237" fill="#0F172A" font-size="16" font-weight="bold">UsageSessionId</text>
+<text x="3144" y="2237" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<circle cx="2613" cy="2268" r="4" fill="#94A3B8" />
+<text x="2640" y="2273" fill="#334155" font-size="16" font-weight="normal">Rating</text>
+<text x="3144" y="2273" fill="#64748B" font-size="14" text-anchor="end">int (1..5)</text>
+<rect x="2582" y="2286" width="576" height="36" fill="#F8FAFC" />
+<circle cx="2613" cy="2304" r="4" fill="#94A3B8" />
+<text x="2640" y="2309" fill="#334155" font-size="16" font-weight="normal">Comment</text>
+<text x="3144" y="2309" fill="#64748B" font-size="14" text-anchor="end">text</text>
+<circle cx="2613" cy="2340" r="4" fill="#94A3B8" />
+<text x="2640" y="2345" fill="#334155" font-size="16" font-weight="normal">CreatedAt</text>
+<text x="3144" y="2345" fill="#64748B" font-size="14" text-anchor="end">timestamptz</text>
+<rect x="3210" y="190" width="580" height="262" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 3210 198 Q 3210 190 3218 190 L 3782 190 Q 3790 190 3790 198 L 3790 254 L 3210 254 Z" fill="#BE123C" />
+<text x="3228" y="218" fill="#FFFFFF" font-size="20" font-weight="bold">ViolationTypes</text>
+<text x="3228" y="240" fill="#E2E8F0" font-size="13">Danh mục loại vi phạm</text>
+<rect x="3226" y="262" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="3243" y="276" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="3270" y="277" fill="#0F172A" font-size="16" font-weight="bold">Id</text>
+<text x="3774" y="277" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="3212" y="290" width="576" height="36" fill="#F8FAFC" />
+<rect x="3226" y="298" width="34" height="20" rx="4" fill="#10B981" />
+<text x="3243" y="312" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">UK</text>
+<text x="3270" y="313" fill="#334155" font-size="16" font-weight="normal">Code</text>
+<text x="3774" y="313" fill="#64748B" font-size="14" text-anchor="end">varchar(50)</text>
+<circle cx="3243" cy="344" r="4" fill="#94A3B8" />
+<text x="3270" y="349" fill="#334155" font-size="16" font-weight="normal">Name</text>
+<text x="3774" y="349" fill="#64748B" font-size="14" text-anchor="end">varchar(255)</text>
+<rect x="3212" y="362" width="576" height="36" fill="#F8FAFC" />
+<circle cx="3243" cy="380" r="4" fill="#94A3B8" />
+<text x="3270" y="385" fill="#334155" font-size="16" font-weight="normal">Severity</text>
+<text x="3774" y="385" fill="#64748B" font-size="14" text-anchor="end">varchar(50)</text>
+<circle cx="3243" cy="416" r="4" fill="#94A3B8" />
+<text x="3270" y="421" fill="#334155" font-size="16" font-weight="normal">DefaultPenalty</text>
+<text x="3774" y="421" fill="#64748B" font-size="14" text-anchor="end">varchar(255)</text>
+<rect x="3210" y="482" width="580" height="442" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 3210 490 Q 3210 482 3218 482 L 3782 482 Q 3790 482 3790 490 L 3790 546 L 3210 546 Z" fill="#BE123C" />
+<text x="3228" y="510" fill="#FFFFFF" font-size="20" font-weight="bold">ViolationRecords</text>
+<text x="3228" y="532" fill="#E2E8F0" font-size="13">Biên bản vi phạm độc giả</text>
+<rect x="3226" y="554" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="3243" y="568" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="3270" y="569" fill="#0F172A" font-size="16" font-weight="bold">Id</text>
+<text x="3774" y="569" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="3212" y="582" width="576" height="36" fill="#F8FAFC" />
+<rect x="3226" y="590" width="34" height="20" rx="4" fill="#10B981" />
+<text x="3243" y="604" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">UK</text>
+<text x="3270" y="605" fill="#334155" font-size="16" font-weight="normal">Code</text>
+<text x="3774" y="605" fill="#64748B" font-size="14" text-anchor="end">varchar(50)</text>
+<rect x="3226" y="626" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="3243" y="640" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="3270" y="641" fill="#0F172A" font-size="16" font-weight="bold">UserId</text>
+<text x="3774" y="641" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="3212" y="654" width="576" height="36" fill="#F8FAFC" />
+<rect x="3226" y="662" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="3243" y="676" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="3270" y="677" fill="#0F172A" font-size="16" font-weight="bold">UsageSessionId</text>
+<text x="3774" y="677" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="3226" y="698" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="3243" y="712" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="3270" y="713" fill="#0F172A" font-size="16" font-weight="bold">ViolationTypeId</text>
+<text x="3774" y="713" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="3212" y="726" width="576" height="36" fill="#F8FAFC" />
+<circle cx="3243" cy="744" r="4" fill="#94A3B8" />
+<text x="3270" y="749" fill="#334155" font-size="16" font-weight="normal">IncidentTime</text>
+<text x="3774" y="749" fill="#64748B" font-size="14" text-anchor="end">timestamptz</text>
+<circle cx="3243" cy="780" r="4" fill="#94A3B8" />
+<text x="3270" y="785" fill="#334155" font-size="16" font-weight="normal">Severity</text>
+<text x="3774" y="785" fill="#64748B" font-size="14" text-anchor="end">varchar(50)</text>
+<rect x="3212" y="798" width="576" height="36" fill="#F8FAFC" />
+<circle cx="3243" cy="816" r="4" fill="#94A3B8" />
+<text x="3270" y="821" fill="#334155" font-size="16" font-weight="normal">PenaltyApplied</text>
+<text x="3774" y="821" fill="#64748B" font-size="14" text-anchor="end">varchar(255)</text>
+<circle cx="3243" cy="852" r="4" fill="#94A3B8" />
+<text x="3270" y="857" fill="#334155" font-size="16" font-weight="normal">Status</text>
+<text x="3774" y="857" fill="#64748B" font-size="14" text-anchor="end">varchar(50)</text>
+<rect x="3212" y="870" width="576" height="36" fill="#F8FAFC" />
+<circle cx="3243" cy="888" r="4" fill="#94A3B8" />
+<text x="3270" y="893" fill="#334155" font-size="16" font-weight="normal">IsDeleted</text>
+<text x="3774" y="893" fill="#64748B" font-size="14" text-anchor="end">boolean (Soft)</text>
+<rect x="3210" y="954" width="580" height="334" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 3210 962 Q 3210 954 3218 954 L 3782 954 Q 3790 954 3790 962 L 3790 1018 L 3210 1018 Z" fill="#BE123C" />
+<text x="3228" y="982" fill="#FFFFFF" font-size="20" font-weight="bold">ViolationAttachments</text>
+<text x="3228" y="1004" fill="#E2E8F0" font-size="13">Minh chứng tệp tin MinIO S3</text>
+<rect x="3226" y="1026" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="3243" y="1040" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="3270" y="1041" fill="#0F172A" font-size="16" font-weight="bold">Id</text>
+<text x="3774" y="1041" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="3212" y="1054" width="576" height="36" fill="#F8FAFC" />
+<rect x="3226" y="1062" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="3243" y="1076" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="3270" y="1077" fill="#0F172A" font-size="16" font-weight="bold">ViolationRecordId</text>
+<text x="3774" y="1077" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<circle cx="3243" cy="1108" r="4" fill="#94A3B8" />
+<text x="3270" y="1113" fill="#334155" font-size="16" font-weight="normal">FileKey</text>
+<text x="3774" y="1113" fill="#64748B" font-size="14" text-anchor="end">varchar(500) (S3Key)</text>
+<rect x="3212" y="1126" width="576" height="36" fill="#F8FAFC" />
+<circle cx="3243" cy="1144" r="4" fill="#94A3B8" />
+<text x="3270" y="1149" fill="#334155" font-size="16" font-weight="normal">OriginalFileName</text>
+<text x="3774" y="1149" fill="#64748B" font-size="14" text-anchor="end">varchar(255)</text>
+<circle cx="3243" cy="1180" r="4" fill="#94A3B8" />
+<text x="3270" y="1185" fill="#334155" font-size="16" font-weight="normal">ContentType</text>
+<text x="3774" y="1185" fill="#64748B" font-size="14" text-anchor="end">varchar(100)</text>
+<rect x="3212" y="1198" width="576" height="36" fill="#F8FAFC" />
+<circle cx="3243" cy="1216" r="4" fill="#94A3B8" />
+<text x="3270" y="1221" fill="#334155" font-size="16" font-weight="normal">FileSize</text>
+<text x="3774" y="1221" fill="#64748B" font-size="14" text-anchor="end">bigint</text>
+<rect x="3226" y="1242" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="3243" y="1256" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="3270" y="1257" fill="#0F172A" font-size="16" font-weight="bold">UploadedByUserId</text>
+<text x="3774" y="1257" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="3840" y="190" width="580" height="298" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 3840 198 Q 3840 190 3848 190 L 4412 190 Q 4420 190 4420 198 L 4420 254 L 3840 254 Z" fill="#475569" />
+<text x="3858" y="218" fill="#FFFFFF" font-size="20" font-weight="bold">Shifts</text>
+<text x="3858" y="240" fill="#E2E8F0" font-size="13">Ca trực thủ thư</text>
+<rect x="3856" y="262" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="3873" y="276" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="3900" y="277" fill="#0F172A" font-size="16" font-weight="bold">Id</text>
+<text x="4404" y="277" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="3842" y="290" width="576" height="36" fill="#F8FAFC" />
+<circle cx="3873" cy="308" r="4" fill="#94A3B8" />
+<text x="3900" y="313" fill="#334155" font-size="16" font-weight="normal">Name</text>
+<text x="4404" y="313" fill="#64748B" font-size="14" text-anchor="end">varchar(100)</text>
+<circle cx="3873" cy="344" r="4" fill="#94A3B8" />
+<text x="3900" y="349" fill="#334155" font-size="16" font-weight="normal">Date</text>
+<text x="4404" y="349" fill="#64748B" font-size="14" text-anchor="end">date</text>
+<rect x="3842" y="362" width="576" height="36" fill="#F8FAFC" />
+<circle cx="3873" cy="380" r="4" fill="#94A3B8" />
+<text x="3900" y="385" fill="#334155" font-size="16" font-weight="normal">StartTime</text>
+<text x="4404" y="385" fill="#64748B" font-size="14" text-anchor="end">timestamptz</text>
+<circle cx="3873" cy="416" r="4" fill="#94A3B8" />
+<text x="3900" y="421" fill="#334155" font-size="16" font-weight="normal">EndTime</text>
+<text x="4404" y="421" fill="#64748B" font-size="14" text-anchor="end">timestamptz</text>
+<rect x="3842" y="434" width="576" height="36" fill="#F8FAFC" />
+<circle cx="3873" cy="452" r="4" fill="#94A3B8" />
+<text x="3900" y="457" fill="#334155" font-size="16" font-weight="normal">Status</text>
+<text x="4404" y="457" fill="#64748B" font-size="14" text-anchor="end">varchar(50)</text>
+<rect x="3840" y="518" width="580" height="154" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 3840 526 Q 3840 518 3848 518 L 4412 518 Q 4420 518 4420 526 L 4420 582 L 3840 582 Z" fill="#475569" />
+<text x="3858" y="546" fill="#FFFFFF" font-size="20" font-weight="bold">EmployeeShifts</text>
+<text x="3858" y="568" fill="#E2E8F0" font-size="13">Phân công nhân sự ca trực</text>
+<rect x="3856" y="590" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="3873" y="604" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="3900" y="605" fill="#0F172A" font-size="16" font-weight="bold">ShiftId</text>
+<text x="4404" y="605" fill="#64748B" font-size="14" text-anchor="end">int (PK,FK)</text>
+<rect x="3842" y="618" width="576" height="36" fill="#F8FAFC" />
+<rect x="3856" y="626" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="3873" y="640" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="3900" y="641" fill="#0F172A" font-size="16" font-weight="bold">EmployeeId</text>
+<text x="4404" y="641" fill="#64748B" font-size="14" text-anchor="end">int (PK,FK)</text>
+<rect x="3840" y="702" width="580" height="262" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 3840 710 Q 3840 702 3848 702 L 4412 702 Q 4420 702 4420 710 L 4420 766 L 3840 766 Z" fill="#475569" />
+<text x="3858" y="730" fill="#FFFFFF" font-size="20" font-weight="bold">ShiftLogs</text>
+<text x="3858" y="752" fill="#E2E8F0" font-size="13">Nhật ký bàn giao ca</text>
+<rect x="3856" y="774" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="3873" y="788" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="3900" y="789" fill="#0F172A" font-size="16" font-weight="bold">Id</text>
+<text x="4404" y="789" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="3842" y="802" width="576" height="36" fill="#F8FAFC" />
+<rect x="3856" y="810" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="3873" y="824" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="3900" y="825" fill="#0F172A" font-size="16" font-weight="bold">EmployeeId</text>
+<text x="4404" y="825" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<circle cx="3873" cy="856" r="4" fill="#94A3B8" />
+<text x="3900" y="861" fill="#334155" font-size="16" font-weight="normal">LogTime</text>
+<text x="4404" y="861" fill="#64748B" font-size="14" text-anchor="end">timestamptz</text>
+<rect x="3842" y="874" width="576" height="36" fill="#F8FAFC" />
+<circle cx="3873" cy="892" r="4" fill="#94A3B8" />
+<text x="3900" y="897" fill="#334155" font-size="16" font-weight="normal">Content</text>
+<text x="4404" y="897" fill="#64748B" font-size="14" text-anchor="end">text</text>
+<circle cx="3873" cy="928" r="4" fill="#94A3B8" />
+<text x="3900" y="933" fill="#334155" font-size="16" font-weight="normal">Type</text>
+<text x="4404" y="933" fill="#64748B" font-size="14" text-anchor="end">varchar(50)</text>
+<rect x="3840" y="994" width="580" height="298" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 3840 1002 Q 3840 994 3848 994 L 4412 994 Q 4420 994 4420 1002 L 4420 1058 L 3840 1058 Z" fill="#475569" />
+<text x="3858" y="1022" fill="#FFFFFF" font-size="20" font-weight="bold">WorkingHours</text>
+<text x="3858" y="1044" fill="#E2E8F0" font-size="13">Khung giờ mở cửa thư viện HUIT</text>
+<rect x="3856" y="1066" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="3873" y="1080" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="3900" y="1081" fill="#0F172A" font-size="16" font-weight="bold">Id</text>
+<text x="4404" y="1081" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="3842" y="1094" width="576" height="36" fill="#F8FAFC" />
+<rect x="3856" y="1102" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="3873" y="1116" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="3900" y="1117" fill="#0F172A" font-size="16" font-weight="bold">DepartmentId</text>
+<text x="4404" y="1117" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<circle cx="3873" cy="1148" r="4" fill="#94A3B8" />
+<text x="3900" y="1153" fill="#334155" font-size="16" font-weight="normal">DayOfWeek</text>
+<text x="4404" y="1153" fill="#64748B" font-size="14" text-anchor="end">int (0..6)</text>
+<rect x="3842" y="1166" width="576" height="36" fill="#F8FAFC" />
+<circle cx="3873" cy="1184" r="4" fill="#94A3B8" />
+<text x="3900" y="1189" fill="#334155" font-size="16" font-weight="normal">OpenTime</text>
+<text x="4404" y="1189" fill="#64748B" font-size="14" text-anchor="end">time</text>
+<circle cx="3873" cy="1220" r="4" fill="#94A3B8" />
+<text x="3900" y="1225" fill="#334155" font-size="16" font-weight="normal">CloseTime</text>
+<text x="4404" y="1225" fill="#64748B" font-size="14" text-anchor="end">time</text>
+<rect x="3842" y="1238" width="576" height="36" fill="#F8FAFC" />
+<circle cx="3873" cy="1256" r="4" fill="#94A3B8" />
+<text x="3900" y="1261" fill="#334155" font-size="16" font-weight="normal">IsClosed</text>
+<text x="4404" y="1261" fill="#64748B" font-size="14" text-anchor="end">boolean</text>
+<rect x="3840" y="1322" width="580" height="226" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 3840 1330 Q 3840 1322 3848 1322 L 4412 1322 Q 4420 1322 4420 1330 L 4420 1386 L 3840 1386 Z" fill="#475569" />
+<text x="3858" y="1350" fill="#FFFFFF" font-size="20" font-weight="bold">SystemSettings</text>
+<text x="3858" y="1372" fill="#E2E8F0" font-size="13">Cấu hình hệ thống toàn cục</text>
+<rect x="3856" y="1394" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="3873" y="1408" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="3900" y="1409" fill="#0F172A" font-size="16" font-weight="bold">Key</text>
+<text x="4404" y="1409" fill="#64748B" font-size="14" text-anchor="end">varchar(100)</text>
+<rect x="3842" y="1422" width="576" height="36" fill="#F8FAFC" />
+<circle cx="3873" cy="1440" r="4" fill="#94A3B8" />
+<text x="3900" y="1445" fill="#334155" font-size="16" font-weight="normal">Value</text>
+<text x="4404" y="1445" fill="#64748B" font-size="14" text-anchor="end">varchar(255)</text>
+<circle cx="3873" cy="1476" r="4" fill="#94A3B8" />
+<text x="3900" y="1481" fill="#334155" font-size="16" font-weight="normal">UpdatedAt</text>
+<text x="4404" y="1481" fill="#64748B" font-size="14" text-anchor="end">timestamptz</text>
+<rect x="3842" y="1494" width="576" height="36" fill="#F8FAFC" />
+<rect x="3856" y="1502" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="3873" y="1516" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="3900" y="1517" fill="#0F172A" font-size="16" font-weight="bold">UpdatedByUserId</text>
+<text x="4404" y="1517" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="3840" y="1578" width="580" height="334" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 3840 1586 Q 3840 1578 3848 1578 L 4412 1578 Q 4420 1578 4420 1586 L 4420 1642 L 3840 1642 Z" fill="#475569" />
+<text x="3858" y="1606" fill="#FFFFFF" font-size="20" font-weight="bold">Notifications</text>
+<text x="3858" y="1628" fill="#E2E8F0" font-size="13">Thông báo người dùng</text>
+<rect x="3856" y="1650" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="3873" y="1664" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="3900" y="1665" fill="#0F172A" font-size="16" font-weight="bold">Id</text>
+<text x="4404" y="1665" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="3842" y="1678" width="576" height="36" fill="#F8FAFC" />
+<rect x="3856" y="1686" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="3873" y="1700" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="3900" y="1701" fill="#0F172A" font-size="16" font-weight="bold">UserId</text>
+<text x="4404" y="1701" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<circle cx="3873" cy="1732" r="4" fill="#94A3B8" />
+<text x="3900" y="1737" fill="#334155" font-size="16" font-weight="normal">Title</text>
+<text x="4404" y="1737" fill="#64748B" font-size="14" text-anchor="end">varchar(255)</text>
+<rect x="3842" y="1750" width="576" height="36" fill="#F8FAFC" />
+<circle cx="3873" cy="1768" r="4" fill="#94A3B8" />
+<text x="3900" y="1773" fill="#334155" font-size="16" font-weight="normal">Content</text>
+<text x="4404" y="1773" fill="#64748B" font-size="14" text-anchor="end">text</text>
+<circle cx="3873" cy="1804" r="4" fill="#94A3B8" />
+<text x="3900" y="1809" fill="#334155" font-size="16" font-weight="normal">Type</text>
+<text x="4404" y="1809" fill="#64748B" font-size="14" text-anchor="end">varchar(50)</text>
+<rect x="3842" y="1822" width="576" height="36" fill="#F8FAFC" />
+<circle cx="3873" cy="1840" r="4" fill="#94A3B8" />
+<text x="3900" y="1845" fill="#334155" font-size="16" font-weight="normal">IsRead</text>
+<text x="4404" y="1845" fill="#64748B" font-size="14" text-anchor="end">boolean</text>
+<circle cx="3873" cy="1876" r="4" fill="#94A3B8" />
+<text x="3900" y="1881" fill="#334155" font-size="16" font-weight="normal">SentAt</text>
+<text x="4404" y="1881" fill="#64748B" font-size="14" text-anchor="end">timestamptz</text>
+<rect x="3840" y="1942" width="580" height="226" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 3840 1950 Q 3840 1942 3848 1942 L 4412 1942 Q 4420 1942 4420 1950 L 4420 2006 L 3840 2006 Z" fill="#475569" />
+<text x="3858" y="1970" fill="#FFFFFF" font-size="20" font-weight="bold">ChatConversations</text>
+<text x="3858" y="1992" fill="#E2E8F0" font-size="13">Hội thoại hỗ trợ trực tuyến</text>
+<rect x="3856" y="2014" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="3873" y="2028" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="3900" y="2029" fill="#0F172A" font-size="16" font-weight="bold">Id</text>
+<text x="4404" y="2029" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="3842" y="2042" width="576" height="36" fill="#F8FAFC" />
+<circle cx="3873" cy="2060" r="4" fill="#94A3B8" />
+<text x="3900" y="2065" fill="#334155" font-size="16" font-weight="normal">StartTime</text>
+<text x="4404" y="2065" fill="#64748B" font-size="14" text-anchor="end">timestamptz</text>
+<circle cx="3873" cy="2096" r="4" fill="#94A3B8" />
+<text x="3900" y="2101" fill="#334155" font-size="16" font-weight="normal">EndTime</text>
+<text x="4404" y="2101" fill="#64748B" font-size="14" text-anchor="end">timestamptz</text>
+<rect x="3842" y="2114" width="576" height="36" fill="#F8FAFC" />
+<circle cx="3873" cy="2132" r="4" fill="#94A3B8" />
+<text x="3900" y="2137" fill="#334155" font-size="16" font-weight="normal">Status</text>
+<text x="4404" y="2137" fill="#64748B" font-size="14" text-anchor="end">varchar(50)</text>
+<rect x="3840" y="2198" width="580" height="298" rx="8" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.5" filter="url(#shadow)" />
+<path d="M 3840 2206 Q 3840 2198 3848 2198 L 4412 2198 Q 4420 2198 4420 2206 L 4420 2262 L 3840 2262 Z" fill="#475569" />
+<text x="3858" y="2226" fill="#FFFFFF" font-size="20" font-weight="bold">ChatMessages</text>
+<text x="3858" y="2248" fill="#E2E8F0" font-size="13">Tin nhắn trao đổi thời gian thực</text>
+<rect x="3856" y="2270" width="34" height="20" rx="4" fill="#EF4444" />
+<text x="3873" y="2284" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">PK</text>
+<text x="3900" y="2285" fill="#0F172A" font-size="16" font-weight="bold">Id</text>
+<text x="4404" y="2285" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="3842" y="2298" width="576" height="36" fill="#F8FAFC" />
+<rect x="3856" y="2306" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="3873" y="2320" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="3900" y="2321" fill="#0F172A" font-size="16" font-weight="bold">ConversationId</text>
+<text x="4404" y="2321" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="3856" y="2342" width="34" height="20" rx="4" fill="#2563EB" />
+<text x="3873" y="2356" fill="#FFFFFF" font-size="11" font-weight="bold" text-anchor="middle">FK</text>
+<text x="3900" y="2357" fill="#0F172A" font-size="16" font-weight="bold">SenderId</text>
+<text x="4404" y="2357" fill="#64748B" font-size="14" text-anchor="end">int</text>
+<rect x="3842" y="2370" width="576" height="36" fill="#F8FAFC" />
+<circle cx="3873" cy="2388" r="4" fill="#94A3B8" />
+<text x="3900" y="2393" fill="#334155" font-size="16" font-weight="normal">Content</text>
+<text x="4404" y="2393" fill="#64748B" font-size="14" text-anchor="end">text</text>
+<circle cx="3873" cy="2424" r="4" fill="#94A3B8" />
+<text x="3900" y="2429" fill="#334155" font-size="16" font-weight="normal">SentAt</text>
+<text x="4404" y="2429" fill="#64748B" font-size="14" text-anchor="end">timestamptz</text>
+<rect x="3842" y="2442" width="576" height="36" fill="#F8FAFC" />
+<circle cx="3873" cy="2460" r="4" fill="#94A3B8" />
+<text x="3900" y="2465" fill="#334155" font-size="16" font-weight="normal">IsRead</text>
+<text x="4404" y="2465" fill="#64748B" font-size="14" text-anchor="end">boolean</text>
+</svg>

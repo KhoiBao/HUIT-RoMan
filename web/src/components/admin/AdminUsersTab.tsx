@@ -6,6 +6,7 @@ import {
   SearchIcon,
   AlertTriangleIcon,
   LockIcon,
+  UnlockIcon,
   GraduationCapIcon,
   UsersIcon,
   RefreshCwIcon,
@@ -33,9 +34,30 @@ export interface UserItem {
   isEmployee: boolean;
 }
 
+interface DepartmentOption {
+  id: number;
+  name: string;
+  type?: string;
+}
+
 interface Props {
   onNotify: (msg: string, type?: "success" | "warning" | "info") => void;
 }
+
+export const isUserLocked = (status?: string | null): boolean => {
+  if (!status) return false;
+  const s = status.trim().toLowerCase();
+  return (
+    s === "đình chỉ" ||
+    s === "không hoạt động" ||
+    s === "suspended" ||
+    s === "inactive" ||
+    s === "khóa" ||
+    s === "đã khóa" ||
+    s === "ngừng kích hoạt" ||
+    s === "locked"
+  );
+};
 
 export default function AdminUsersTab({ onNotify }: Props) {
   const { confirm, alert } = useConfirm();
@@ -44,11 +66,14 @@ export default function AdminUsersTab({ onNotify }: Props) {
   const [loading, setLoading] = useState<boolean>(true);
   const [searchTerm, setSearchTerm] = useState<string>("");
 
+  const [departments, setDepartments] = useState<DepartmentOption[]>([]);
+
   // Edit modal
   const [editingUser, setEditingUser] = useState<UserItem | null>(null);
   const [editFullName, setEditFullName] = useState<string>("");
   const [editEmail, setEditEmail] = useState<string>("");
   const [editPhone, setEditPhone] = useState<string>("");
+  const [editDepartmentId, setEditDepartmentId] = useState<number | "">("");
   const [editStatus, setEditStatus] = useState<string>("Hoạt động");
   const [editRole, setEditRole] = useState<string>("Student");
 
@@ -70,6 +95,7 @@ export default function AdminUsersTab({ onNotify }: Props) {
     email: "",
     phoneNumber: "",
     role: "Student",
+    departmentId: "" as number | "",
     password: "",
   });
   const [createdResult, setCreatedResult] = useState<{
@@ -77,6 +103,16 @@ export default function AdminUsersTab({ onNotify }: Props) {
     cardCode: string;
     password: string;
   } | null>(null);
+
+  useEffect(() => {
+    api
+      .get("/api/Departments")
+      .then((res) => {
+        const list = res.data?.data || res.data || [];
+        setDepartments(list);
+      })
+      .catch((err) => console.warn("Lỗi tải danh sách khoa/đơn vị:", err));
+  }, []);
 
   const fetchUsers = async () => {
     try {
@@ -107,6 +143,7 @@ export default function AdminUsersTab({ onNotify }: Props) {
       (u.fullName || "").toLowerCase().includes(q) ||
       (u.email || "").toLowerCase().includes(q) ||
       (u.phoneNumber || "").toLowerCase().includes(q) ||
+      (u.departmentName || "").toLowerCase().includes(q) ||
       (u.role || "").toLowerCase().includes(q) ||
       formatRole(u.role).toLowerCase().includes(q)
     );
@@ -117,7 +154,12 @@ export default function AdminUsersTab({ onNotify }: Props) {
     setEditFullName(u.fullName || "");
     setEditEmail(u.email || "");
     setEditPhone(u.phoneNumber || "");
-    setEditStatus(u.status === "Active" ? "Hoạt động" : u.status || "Hoạt động");
+    setEditDepartmentId(u.departmentId ?? "");
+    let normalizedStatus = u.status;
+    if (normalizedStatus === "Active") normalizedStatus = "Hoạt động";
+    else if (normalizedStatus === "Suspended") normalizedStatus = "Đình chỉ";
+    else if (normalizedStatus === "Inactive") normalizedStatus = "Không hoạt động";
+    setEditStatus(normalizedStatus || "Hoạt động");
     setEditRole(u.role || "Student");
   };
 
@@ -132,7 +174,7 @@ export default function AdminUsersTab({ onNotify }: Props) {
         email: editEmail.trim(),
         phoneNumber: editPhone.trim(),
         status: editStatus,
-        departmentId: editingUser.departmentId,
+        departmentId: editDepartmentId ? Number(editDepartmentId) : null,
       });
 
       // 2. If role changed, update role
@@ -162,12 +204,7 @@ export default function AdminUsersTab({ onNotify }: Props) {
 
   // Toggle account lock
   const handleToggleLock = async (u: UserItem) => {
-    const isLocked =
-      u.status === "Đình chỉ" ||
-      u.status === "Không hoạt động" ||
-      u.status === "Suspended" ||
-      u.status === "Inactive" ||
-      u.status === "Khóa";
+    const isLocked = isUserLocked(u.status);
     const nextStatus = isLocked ? "Hoạt động" : "Đình chỉ";
     const actionName = isLocked ? "Mở khóa tài khoản" : "Khóa tài khoản";
 
@@ -240,12 +277,17 @@ export default function AdminUsersTab({ onNotify }: Props) {
 
 
   const openCreate = () => {
+    const defaultDept =
+      departments.find((d) => d.type === "Faculty")?.id ||
+      departments[0]?.id ||
+      "";
     setCreateForm({
       cardCode: "",
       fullName: "",
       email: "",
       phoneNumber: "",
       role: "Student",
+      departmentId: defaultDept,
       password: "",
     });
     setCreatedResult(null);
@@ -262,6 +304,7 @@ export default function AdminUsersTab({ onNotify }: Props) {
         email: createForm.email.trim(),
         phoneNumber: createForm.phoneNumber.trim() || null,
         role: createForm.role,
+        departmentId: createForm.departmentId ? Number(createForm.departmentId) : undefined,
         password: createForm.password.trim() || null,
       });
       const created = res.data?.data;
@@ -276,8 +319,8 @@ export default function AdminUsersTab({ onNotify }: Props) {
         createForm.role === "Student"
           ? "students"
           : createForm.role === "Lecturer"
-          ? "lecturers"
-          : "all";
+            ? "lecturers"
+            : "all";
       if (nextType === userType) await fetchUsers();
       else setUserType(nextType);
     } catch (err: any) {
@@ -329,9 +372,8 @@ export default function AdminUsersTab({ onNotify }: Props) {
         <div className="admin-status-filters">
           <button
             type="button"
-            className={`filter-pill-btn flex items-center gap-1.5 ${
-              userType === "students" ? "active-pill" : ""
-            }`}
+            className={`filter-pill-btn flex items-center gap-1.5 ${userType === "students" ? "active-pill" : ""
+              }`}
             onClick={() => setUserType("students")}
           >
             <GraduationCapIcon size={15} />
@@ -339,9 +381,8 @@ export default function AdminUsersTab({ onNotify }: Props) {
           </button>
           <button
             type="button"
-            className={`filter-pill-btn flex items-center gap-1.5 ${
-              userType === "lecturers" ? "active-pill" : ""
-            }`}
+            className={`filter-pill-btn flex items-center gap-1.5 ${userType === "lecturers" ? "active-pill" : ""
+              }`}
             onClick={() => setUserType("lecturers")}
           >
             <UsersIcon size={15} />
@@ -349,9 +390,8 @@ export default function AdminUsersTab({ onNotify }: Props) {
           </button>
           <button
             type="button"
-            className={`filter-pill-btn flex items-center gap-1.5 ${
-              userType === "all" ? "active-pill" : ""
-            }`}
+            className={`filter-pill-btn flex items-center gap-1.5 ${userType === "all" ? "active-pill" : ""
+              }`}
             onClick={() => setUserType("all")}
           >
             <UsersIcon size={15} />
@@ -387,6 +427,7 @@ export default function AdminUsersTab({ onNotify }: Props) {
               <tr>
                 <th>Mã thẻ / MSSV</th>
                 <th>Họ và tên</th>
+                <th>Khoa / Đơn vị</th>
                 <th>Email HUIT</th>
                 <th>Số điện thoại</th>
                 <th>Vai trò</th>
@@ -396,12 +437,7 @@ export default function AdminUsersTab({ onNotify }: Props) {
             </thead>
             <tbody>
               {filteredUsers.map((u) => {
-                const isLocked =
-                  u.status === "Suspended" ||
-                  u.status === "Inactive" ||
-                  u.status === "Khóa" ||
-                  u.status === "Đã khóa" ||
-                  u.status === "Ngừng kích hoạt";
+                const isLocked = isUserLocked(u.status);
 
                 return (
                   <tr
@@ -414,6 +450,26 @@ export default function AdminUsersTab({ onNotify }: Props) {
                       <span className="code-tag">{u.cardCode || u.userName}</span>
                     </td>
                     <td className="font-semibold text-highlight">{u.fullName}</td>
+                    <td>
+                      {u.departmentName ? (
+                        <span
+                          style={{
+                            display: "inline-block",
+                            padding: "2px 8px",
+                            borderRadius: "12px",
+                            fontSize: "12px",
+                            fontWeight: 500,
+                            backgroundColor: "#eff6ff",
+                            color: "#1d4ed8",
+                            border: "1px solid #bfdbfe",
+                          }}
+                        >
+                          {u.departmentName}
+                        </span>
+                      ) : (
+                        <span className="text-muted text-xs">—</span>
+                      )}
+                    </td>
                     <td className="text-xs text-muted">{u.email}</td>
                     <td className="text-xs">{u.phoneNumber || "—"}</td>
                     <td>
@@ -421,9 +477,8 @@ export default function AdminUsersTab({ onNotify }: Props) {
                     </td>
                     <td>
                       <span
-                        className={`admin-status-pill flex items-center gap-1 ${
-                          isLocked ? "pill-rejected" : "pill-approved"
-                        }`}
+                        className={`admin-status-pill flex items-center gap-1 ${isLocked ? "pill-rejected" : "pill-approved"
+                          }`}
                       >
                         {isLocked ? (
                           <>
@@ -458,14 +513,13 @@ export default function AdminUsersTab({ onNotify }: Props) {
                         </button>
                         <button
                           type="button"
-                          className={`btn-action-icon ${
-                            isLocked ? "btn-status-restore" : "btn-action-delete"
-                          }`}
+                          className={`btn-action-icon ${isLocked ? "btn-status-restore" : "btn-action-delete"
+                            }`}
                           title={isLocked ? "Mở khóa tài khoản" : "Khóa tài khoản"}
                           onClick={() => handleToggleLock(u)}
                         >
-                          <LockIcon size={14} />
-                          {isLocked ? "Mở khóa" : "Khóa"}
+                          {isLocked ? <UnlockIcon size={14} /> : <LockIcon size={14} />}
+                          <span>{isLocked ? "Mở khóa" : "Khóa"}</span>
                         </button>
                       </div>
                     </td>
@@ -536,6 +590,27 @@ export default function AdminUsersTab({ onNotify }: Props) {
                     value={editPhone}
                     onChange={(e) => setEditPhone(e.target.value)}
                   />
+                </div>
+
+                <div className="form-group-admin">
+                  <label>Khoa / Đơn vị trực thuộc (*):</label>
+                  <select
+                    className="admin-input"
+                    value={editDepartmentId}
+                    onChange={(e) =>
+                      setEditDepartmentId(
+                        e.target.value ? Number(e.target.value) : ""
+                      )
+                    }
+                  >
+                    <option value="">-- Chưa phân khoa / đơn vị --</option>
+                    {departments.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name}{" "}
+
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div className="grid-2-col">
@@ -822,6 +897,10 @@ export default function AdminUsersTab({ onNotify }: Props) {
                         email: "",
                         phoneNumber: "",
                         role: "Student",
+                        departmentId:
+                          departments.find((d) => d.type === "Faculty")?.id ||
+                          departments[0]?.id ||
+                          "",
                         password: "",
                       });
                     }}
@@ -878,6 +957,31 @@ export default function AdminUsersTab({ onNotify }: Props) {
                       onChange={(e) => setCreateForm({ ...createForm, phoneNumber: e.target.value })}
                       placeholder="VD: 0912345678"
                     />
+                  </div>
+
+                  <div className="form-group-admin">
+                    <label>Khoa / Đơn vị trực thuộc (*):</label>
+                    <select
+                      className="admin-input"
+                      value={createForm.departmentId}
+                      onChange={(e) =>
+                        setCreateForm({
+                          ...createForm,
+                          departmentId: e.target.value ? Number(e.target.value) : "",
+                        })
+                      }
+                      required
+                    >
+                      <option value="">-- Chọn Khoa / Đơn vị --</option>
+                      {departments.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name}{" "}
+                          {d.type
+                            ? `(${d.type === "Faculty" ? "Khoa đào tạo" : d.type})`
+                            : ""}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
                   <div className="grid-2-col">

@@ -29,12 +29,20 @@ namespace HUIT_RoMan.Infrastructure.Persistence
                 }
             }
 
-            // 2. Khởi tạo Departments
+            // 2. Khởi tạo Departments & các Khoa đào tạo HUIT
             var deptAdmin = await EnsureDepartmentAsync(dbContext, "Trường ĐH Công Thương TPHCM", "Management");
             var deptDaoTao = await EnsureDepartmentAsync(dbContext, "Phòng Đào tạo", "Office");
             var deptThuVien = await EnsureDepartmentAsync(dbContext, "Thư viện", "Library");
             await EnsureLibraryWorkingHoursAsync(dbContext, deptThuVien.Id);
+
             var deptCNTT = await EnsureDepartmentAsync(dbContext, "Khoa CNTT", "Faculty");
+            var deptTP = await EnsureDepartmentAsync(dbContext, "Khoa Công nghệ Thực phẩm", "Faculty");
+            var deptQTKD = await EnsureDepartmentAsync(dbContext, "Khoa Quản trị Kinh doanh", "Faculty");
+            var deptTCNH = await EnsureDepartmentAsync(dbContext, "Khoa Tài chính - Ngân hàng", "Faculty");
+            var deptNN = await EnsureDepartmentAsync(dbContext, "Khoa Ngoại ngữ", "Faculty");
+            var deptHH = await EnsureDepartmentAsync(dbContext, "Khoa Công nghệ Hóa học", "Faculty");
+            var deptDDT = await EnsureDepartmentAsync(dbContext, "Khoa Điện - Điện tử", "Faculty");
+            var deptLuat = await EnsureDepartmentAsync(dbContext, "Khoa Luật", "Faculty");
 
             // 3. Khởi tạo tài khoản Admin mặc định
             var adminUser = await userManager.FindByNameAsync("admin");
@@ -78,22 +86,37 @@ namespace HUIT_RoMan.Infrastructure.Persistence
             const string demoPassword = "Huit@123";
             var students = new[]
             {
-                ("2001230399", "NLDK"),
-                ("200123458", "Lê Văn Cường"),
-                ("200123459", "Phạm Thị Dung"),
-                ("200123460", "Hoàng Văn Em"),
+                ("2001230399", "NLDK", deptCNTT.Id),
+                ("200123458", "Lê Văn Cường", deptTP.Id),
+                ("200123459", "Phạm Thị Dung", deptQTKD.Id),
+                ("200123460", "Hoàng Văn Em", deptTCNH.Id),
+                ("2001230004", "Nguyễn Văn B", deptCNTT.Id),
             };
-            foreach (var (code, name) in students)
-                await EnsureDemoAccountAsync(userManager, dbContext, code, $"{code}@huit.edu.vn", name, "Student", deptCNTT.Id, demoPassword, null);
+            foreach (var (code, name, dId) in students)
+                await EnsureDemoAccountAsync(userManager, dbContext, code, $"{code}@huit.edu.vn", name, "Student", dId, demoPassword, null);
 
             var lecturers = new[]
             {
-                ("10010001", "Nguyễn Văn Giảng 01"),
-                ("10010002", "Trần Thị Giảng 02"),
-                ("10010003", "Lê Văn Giảng 03"),
+                ("10010001", "Nguyễn Văn Giảng 01", deptCNTT.Id),
+                ("10010002", "Trần Thị Giảng 02", deptTP.Id),
+                ("10010003", "Lê Văn Giảng 03", deptQTKD.Id),
             };
-            foreach (var (code, name) in lecturers)
-                await EnsureDemoAccountAsync(userManager, dbContext, code, $"{code}@huit.edu.vn", name, "Lecturer", deptCNTT.Id, demoPassword, null);
+            foreach (var (code, name, dId) in lecturers)
+                await EnsureDemoAccountAsync(userManager, dbContext, code, $"{code}@huit.edu.vn", name, "Lecturer", dId, demoPassword, null);
+
+            // 5c. Chuẩn hóa: Đảm bảo TẤT CẢ tài khoản Sinh viên & Giảng viên hiện có trong CSDL đều được phân Khoa đào tạo
+            var studentsWithoutDept = await dbContext.Users
+                .Where(u => u.DepartmentId == null)
+                .ToListAsync();
+            foreach (var u in studentsWithoutDept)
+            {
+                var rList = await userManager.GetRolesAsync(u);
+                if (rList.Contains("Student") || rList.Contains("Lecturer"))
+                {
+                    u.DepartmentId = deptCNTT.Id;
+                    await userManager.UpdateAsync(u);
+                }
+            }
 
             var librarians = new[]
             {
@@ -165,6 +188,31 @@ namespace HUIT_RoMan.Infrastructure.Persistence
                 await dbContext.Database.ExecuteSqlRawAsync(chatSql);
             }
             catch { }
+
+            // Đảm bảo cột AssignedStaffUserId tồn tại trong ChatConversations phục vụ phân công độc quyền cán bộ trực
+            var ensureAssignedStaffColumnSql = """
+                ALTER TABLE "ChatConversations" 
+                ADD COLUMN IF NOT EXISTS "AssignedStaffUserId" integer NULL;
+
+                DO $$
+                BEGIN
+                    IF NOT EXISTS (
+                        SELECT 1 FROM pg_constraint WHERE conname = 'FK_ChatConversations_AspNetUsers_AssignedStaffUserId'
+                    ) THEN
+                        ALTER TABLE "ChatConversations"
+                        ADD CONSTRAINT "FK_ChatConversations_AspNetUsers_AssignedStaffUserId"
+                        FOREIGN KEY ("AssignedStaffUserId") REFERENCES "AspNetUsers" ("Id") ON DELETE SET NULL;
+                    END IF;
+                END $$;
+
+                CREATE INDEX IF NOT EXISTS "IX_ChatConversations_AssignedStaffUserId" 
+                ON "ChatConversations" ("AssignedStaffUserId");
+                """;
+            try
+            {
+                await dbContext.Database.ExecuteSqlRawAsync(ensureAssignedStaffColumnSql);
+            }
+            catch { }
         }
 
         /// <summary>
@@ -186,7 +234,7 @@ namespace HUIT_RoMan.Infrastructure.Persistence
                     System.IO.Path.Combine(assemblyDir!, "..", "SQL", "StoredProcedures.sql"),
                 };
 
-                string sqlPath = null;
+                string? sqlPath = null;
                 foreach (var candidate in candidates)
                 {
                     if (System.IO.File.Exists(candidate))
@@ -354,7 +402,7 @@ namespace HUIT_RoMan.Infrastructure.Persistence
             var user = await userManager.FindByNameAsync(code);
             if (user != null)
             {
-                var employee = await dbContext.Employees.FirstOrDefaultAsync(e => e.UserId == user.Id);
+                var employee = await dbContext.Employees.IgnoreQueryFilters().FirstOrDefaultAsync(e => e.UserId == user.Id);
                 if (employee == null)
                 {
                     employee = new Employee
@@ -368,6 +416,13 @@ namespace HUIT_RoMan.Infrastructure.Persistence
                     dbContext.Employees.Add(employee);
                     await dbContext.SaveChangesAsync();
                 }
+                else if (employee.IsDeleted)
+                {
+                    employee.IsDeleted = false;
+                    employee.Status = "Hoạt động";
+                    employee.Position = position;
+                    await dbContext.SaveChangesAsync();
+                }
             }
         }
 
@@ -375,7 +430,7 @@ namespace HUIT_RoMan.Infrastructure.Persistence
         /// Seed tài khoản demo đăng nhập bằng email @huit.edu.vn.
         /// Idempotent: tìm theo UserName (= email) trước, rồi theo CardCode.
         /// </summary>
-        private static async Task EnsureDemoAccountAsync(UserManager<User> userManager, ApplicationDbContext dbContext, string cardCode, string email, string fullName, string role, int departmentId, string password, string position)
+        private static async Task EnsureDemoAccountAsync(UserManager<User> userManager, ApplicationDbContext dbContext, string cardCode, string email, string fullName, string role, int departmentId, string password, string? position)
         {
             var user = await userManager.FindByNameAsync(email)
                 ?? (await userManager.FindByEmailAsync(email))
@@ -394,13 +449,18 @@ namespace HUIT_RoMan.Infrastructure.Persistence
                 var result = await userManager.CreateAsync(user, password);
                 if (!result.Succeeded) return;
             }
+            else if (user.DepartmentId != departmentId)
+            {
+                user.DepartmentId = departmentId;
+                await userManager.UpdateAsync(user);
+            }
             if (!await userManager.IsInRoleAsync(user, role))
             {
                 await userManager.AddToRoleAsync(user, role);
             }
             if (role == "Employee" || role == "Manager")
             {
-                var employee = await dbContext.Employees.FirstOrDefaultAsync(e => e.UserId == user.Id);
+                var employee = await dbContext.Employees.IgnoreQueryFilters().FirstOrDefaultAsync(e => e.UserId == user.Id);
                 if (employee == null)
                 {
                     dbContext.Employees.Add(new Employee
@@ -411,6 +471,13 @@ namespace HUIT_RoMan.Infrastructure.Persistence
                         UserId = user.Id,
                         HireDate = DateTime.UtcNow
                     });
+                    await dbContext.SaveChangesAsync();
+                }
+                else if (employee.IsDeleted)
+                {
+                    employee.IsDeleted = false;
+                    employee.Status = "Hoạt động";
+                    if (!string.IsNullOrEmpty(position)) employee.Position = position;
                     await dbContext.SaveChangesAsync();
                 }
             }

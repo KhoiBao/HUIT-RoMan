@@ -57,9 +57,13 @@ namespace HUIT_RoMan.Application.Modules.Chat.Services
 
             if (activeConversation == null)
             {
+                // Tự động tìm cán bộ/nhân viên đang trong ca trực tại thời điểm hiện tại để ghép cặp
+                var matchedStaff = await FindActiveOnDutyStaffAsync(user.DepartmentId);
+
                 activeConversation = new ChatConversation
                 {
                     UserId = userId,
+                    AssignedStaffUserId = matchedStaff?.Id,
                     StartTime = DateTime.UtcNow,
                     Status = "Open"
                 };
@@ -88,6 +92,17 @@ namespace HUIT_RoMan.Application.Modules.Chat.Services
                     c => c.User.Department,
                     c => c.ChatMessages
                 )).FirstOrDefault();
+            }
+            else if (!activeConversation.AssignedStaffUserId.HasValue)
+            {
+                // Nếu phiên chat cũ chưa có nhân viên phụ trách, ghép ngay với nhân viên đang trực hiện tại
+                var matchedStaff = await FindActiveOnDutyStaffAsync(user.DepartmentId);
+                if (matchedStaff != null)
+                {
+                    activeConversation.AssignedStaffUserId = matchedStaff.Id;
+                    _conversationRepo.Update(activeConversation);
+                    await _unitOfWork.SaveChangesAsync();
+                }
             }
 
             var dto = await MapConversationDtoAsync(activeConversation!);
@@ -121,9 +136,13 @@ namespace HUIT_RoMan.Application.Modules.Chat.Services
                 }
             }
 
+            // Tự động ghép cặp với cán bộ / nhân viên đang trong ca trực tại thời điểm hiện tại
+            var matchedStaff = await FindActiveOnDutyStaffAsync(user.DepartmentId);
+
             var newConversation = new ChatConversation
             {
                 UserId = userId,
+                AssignedStaffUserId = matchedStaff?.Id,
                 StartTime = DateTime.UtcNow,
                 Status = "Open"
             };
@@ -159,11 +178,14 @@ namespace HUIT_RoMan.Application.Modules.Chat.Services
         // ─────────────────────────────────────────────────────────────────
         // 2. GET CONVERSATIONS FOR STAFF / LIBRARIAN / MANAGER
         // ─────────────────────────────────────────────────────────────────
+        // 2. GET CONVERSATIONS FOR STAFF
+        // ─────────────────────────────────────────────────────────────────
         public async Task<ApiResponse<List<ChatConversationDto>>> GetConversationsForStaffAsync(
             string? status = null,
             string? search = null,
             int? departmentId = null,
-            string? role = null)
+            string? role = null,
+            int? currentStaffUserId = null)
         {
             var conversations = await _conversationRepo.GetAllAsync(
                 c => c.User,
@@ -173,17 +195,43 @@ namespace HUIT_RoMan.Application.Modules.Chat.Services
 
             var query = conversations.AsEnumerable();
 
-            // Thư viện HUIT và Quản trị viên (Admin) phụ trách hỗ trợ toàn trường (mọi sinh viên, giảng viên)
             var staffDept = departmentId.HasValue ? await _departmentRepo.GetByIdAsync(departmentId.Value) : null;
-            bool isLibraryOrAdmin = role == "Admin" || (staffDept != null && (
+            bool isAdmin = string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase);
+            bool isManager = string.Equals(role, "Manager", StringComparison.OrdinalIgnoreCase);
+            bool isEmployee = string.Equals(role, "Employee", StringComparison.OrdinalIgnoreCase);
+
+            bool isLibraryOrAdmin = isAdmin || (staffDept != null && (
                 (staffDept.Type != null && staffDept.Type.Equals("Library", StringComparison.OrdinalIgnoreCase)) ||
                 (staffDept.Name != null && staffDept.Name.Contains("Thư viện", StringComparison.OrdinalIgnoreCase))
             ));
 
             // Chỉ các đơn vị quản lý phòng chuyên trách khác (không phải Thư viện/Admin) mới lọc theo người dùng thuộc đơn vị đó nếu cần
-            if (!isLibraryOrAdmin && (role == "Manager" || role == "Employee") && departmentId.HasValue)
+            if (!isLibraryOrAdmin && (isManager || isEmployee) && departmentId.HasValue)
             {
                 query = query.Where(c => c.User?.DepartmentId == departmentId.Value);
+            }
+
+            // QUY TẮC HIỂN THỊ CA TRỰC VÀ ẨN CUỘC HỘI THOẠI ĐÃ ĐƯỢC NHÂN VIÊN TIẾP NHẬN:
+            // "Nếu có ca trực của nhân viên nào thì hiển thị cho nhân viên đó, khi nhân viên này nhận tin nhắn thì sẽ ẩn cho tất cả nhân viên khác trừ quản lý đơn vị, admin"
+            if (!isAdmin && !isManager && currentStaffUserId.HasValue)
+            {
+                int myUserId = currentStaffUserId.Value;
+                bool isMyShiftActive = await IsStaffOnDutyAsync(myUserId);
+
+                query = query.Where(c =>
+                {
+                    // 1. Khi 1 nhân viên đã nhận tin nhắn / đã được gán phụ trách:
+                    // Cuộc trò chuyện chỉ hiển thị cho đúng nhân viên này; ẩn hoàn toàn đối với tất cả nhân viên khác!
+                    if (c.AssignedStaffUserId.HasValue)
+                    {
+                        return c.AssignedStaffUserId.Value == myUserId;
+                    }
+
+                    // 2. Khi cuộc trò chuyện chưa có ai nhận:
+                    // "Nếu có ca trực của nhân viên nào thì hiển thị cho nhân viên đó":
+                    // Chỉ hiển thị cho nhân viên nếu họ đang có ca trực hoạt động tại thời điểm này!
+                    return isMyShiftActive;
+                });
             }
 
             if (!string.IsNullOrWhiteSpace(status) && status != "ALL")
@@ -240,6 +288,20 @@ namespace HUIT_RoMan.Application.Modules.Chat.Services
                 return ApiResponse<ChatConversationDto>.ErrorResponse("Bạn không có quyền truy cập cuộc trò chuyện này.");
             }
 
+            if (isStaff)
+            {
+                var user = await _userManager.FindByIdAsync(currentUserId.ToString());
+                var roles = user != null ? await _userManager.GetRolesAsync(user) : new List<string>();
+                bool isAdmin = roles.Any(r => r.Equals("Admin", StringComparison.OrdinalIgnoreCase));
+                bool isManager = roles.Any(r => r.Equals("Manager", StringComparison.OrdinalIgnoreCase));
+
+                // Nhân viên khác không được xem cuộc hội thoại đã được người khác tiếp nhận độc quyền (trừ Admin và Manager)
+                if (!isAdmin && !isManager && conv.AssignedStaffUserId.HasValue && conv.AssignedStaffUserId.Value != currentUserId)
+                {
+                    return ApiResponse<ChatConversationDto>.ErrorResponse("Cuộc trò chuyện này đang do nhân viên khác phụ trách độc quyền. Bạn không có quyền truy cập.");
+                }
+            }
+
             var dto = await MapConversationDtoAsync(conv);
             return ApiResponse<ChatConversationDto>.SuccessResponse(dto);
         }
@@ -272,6 +334,54 @@ namespace HUIT_RoMan.Application.Modules.Chat.Services
                 return ApiResponse<ChatMessageDto>.ErrorResponse("Cuộc trò chuyện này đã kết thúc. Vui lòng mở cuộc trò chuyện mới để tiếp tục trao đổi.");
             }
 
+            var senderUser = await _userManager.FindByIdAsync(senderUserId.ToString());
+            var roles = senderUser != null ? await _userManager.GetRolesAsync(senderUser) : new List<string>();
+            var primaryRole = ResolvePrimaryRole(roles);
+            var isStaff = roles.Any(r => r.Equals("Admin", StringComparison.OrdinalIgnoreCase) ||
+                                         r.Equals("Manager", StringComparison.OrdinalIgnoreCase) ||
+                                         r.Equals("Employee", StringComparison.OrdinalIgnoreCase));
+
+            // QUY TẮC PHỤ TRÁCH ĐỘC QUYỀN VÀ CA TRỰC:
+            if (isStaff)
+            {
+                // 1. Khi 1 nhân viên đã ghép/chat với người dùng đó thì các nhân viên khác KHÔNG ĐƯỢC can thiệp vào đoạn chat đó
+                if (conv.AssignedStaffUserId.HasValue && conv.AssignedStaffUserId.Value != senderUserId)
+                {
+                    var assignedUser = await _userManager.FindByIdAsync(conv.AssignedStaffUserId.Value.ToString());
+                    var assignedName = assignedUser?.FullName ?? "cán bộ trực ban khác";
+                    return ApiResponse<ChatMessageDto>.ErrorResponse(
+                        $"Cuộc hội thoại này đang do cán bộ {assignedName} phụ trách độc quyền. Bạn không thể can thiệp hoặc gửi tin nhắn vào đoạn chat này.");
+                }
+
+                // 2. Nếu cuộc trò chuyện chưa có nhân viên phụ trách: chỉ nhân viên ĐANG CÓ LỊCH TRỰC tại thời điểm này mới được tiếp nhận
+                if (!conv.AssignedStaffUserId.HasValue)
+                {
+                    bool isOnDuty = await IsStaffOnDutyAsync(senderUserId);
+                    if (!isOnDuty)
+                    {
+                        return ApiResponse<ChatMessageDto>.ErrorResponse(
+                            "Bạn hiện không có trong ca trực tại thời điểm này nên không thể tiếp nhận hoặc gửi tin nhắn vào cuộc trò chuyện này.");
+                    }
+
+                    // Tự động gán quyền phụ trách độc quyền cho nhân viên trực này
+                    conv.AssignedStaffUserId = senderUserId;
+                    _conversationRepo.Update(conv);
+                }
+            }
+            else
+            {
+                // Nếu người gửi là người dùng/sinh viên và cuộc hội thoại chưa được gán nhân viên: tự động ghép với nhân viên trực hiện tại
+                if (!conv.AssignedStaffUserId.HasValue)
+                {
+                    var matchedStaff = await FindActiveOnDutyStaffAsync(conv.User?.DepartmentId);
+                    if (matchedStaff != null)
+                    {
+                        conv.AssignedStaffUserId = matchedStaff.Id;
+                        _conversationRepo.Update(conv);
+                    }
+                }
+            }
+
             var message = new ChatMessage
             {
                 ChatConversationId = conversationId,
@@ -283,13 +393,6 @@ namespace HUIT_RoMan.Application.Modules.Chat.Services
 
             await _messageRepo.AddAsync(message);
             await _unitOfWork.SaveChangesAsync();
-
-            var senderUser = await _userManager.FindByIdAsync(senderUserId.ToString());
-            var roles = senderUser != null ? await _userManager.GetRolesAsync(senderUser) : new List<string>();
-            var primaryRole = ResolvePrimaryRole(roles);
-            var isStaff = roles.Any(r => r.Equals("Admin", StringComparison.OrdinalIgnoreCase) ||
-                                         r.Equals("Manager", StringComparison.OrdinalIgnoreCase) ||
-                                         r.Equals("Employee", StringComparison.OrdinalIgnoreCase));
 
             var dto = new ChatMessageDto
             {
@@ -322,6 +425,21 @@ namespace HUIT_RoMan.Application.Modules.Chat.Services
             if (!isStaff && conv.UserId != currentUserId)
             {
                 return ApiResponse<bool>.ErrorResponse("Bạn không có quyền kết thúc cuộc trò chuyện này.");
+            }
+
+            // Nếu là cán bộ, chỉ người đang phụ trách cuộc hội thoại (hoặc Admin) mới được đóng
+            if (isStaff && conv.AssignedStaffUserId.HasValue && conv.AssignedStaffUserId.Value != currentUserId)
+            {
+                var curUser = await _userManager.FindByIdAsync(currentUserId.ToString());
+                var curRoles = curUser != null ? await _userManager.GetRolesAsync(curUser) : new List<string>();
+                bool isAdmin = curRoles.Any(r => r.Equals("Admin", StringComparison.OrdinalIgnoreCase));
+                if (!isAdmin)
+                {
+                    var assignedUser = await _userManager.FindByIdAsync(conv.AssignedStaffUserId.Value.ToString());
+                    var assignedName = assignedUser?.FullName ?? "cán bộ khác";
+                    return ApiResponse<bool>.ErrorResponse(
+                        $"Chỉ cán bộ đang phụ trách ({assignedName}) mới có quyền kết thúc phiên hỗ trợ này.");
+                }
             }
 
             conv.Status = "Closed";
@@ -463,6 +581,17 @@ namespace HUIT_RoMan.Application.Modules.Chat.Services
                     return ApiResponse<DeleteMessageResult>.ErrorResponse("Không tìm thấy tin nhắn.");
                 }
 
+                // Kiểm tra độc quyền: không cho nhân viên khác can thiệp xóa tin nhắn
+                var conv = await _conversationRepo.GetByIdAsync(message.ChatConversationId);
+                if (conv != null && conv.AssignedStaffUserId.HasValue && conv.AssignedStaffUserId.Value != currentUserId)
+                {
+                    bool isAdmin = normRole.Contains("admin");
+                    if (!isAdmin)
+                    {
+                        return ApiResponse<DeleteMessageResult>.ErrorResponse("Bạn không có quyền xóa tin nhắn trong cuộc trò chuyện do cán bộ khác phụ trách.");
+                    }
+                }
+
                 int conversationId = message.ChatConversationId;
                 _messageRepo.Remove(message); // Kích hoạt xóa mềm (soft-delete) của BaseEntity
                 await _unitOfWork.SaveChangesAsync();
@@ -514,6 +643,58 @@ namespace HUIT_RoMan.Application.Modules.Chat.Services
             }
 
             return ApiResponse<bool>.SuccessResponse(true);
+        }
+
+        // ─────────────────────────────────────────────────────────────────
+        // 6b. TIẾP NHẬN CUỘC TRÒ CHUYỆN (DÀNH CHO CÁN BỘ TRỰC / QUẢN LÝ / ADMIN)
+        // ─────────────────────────────────────────────────────────────────
+        public async Task<ApiResponse<ChatConversationDto>> AssignConversationAsync(int conversationId, int staffUserId)
+        {
+            var conversations = await _conversationRepo.FindAsync(
+                c => c.Id == conversationId,
+                c => c.User,
+                c => c.User.Department,
+                c => c.ChatMessages
+            );
+            var conv = conversations.FirstOrDefault();
+            if (conv == null)
+            {
+                return ApiResponse<ChatConversationDto>.ErrorResponse("Không tìm thấy cuộc hội thoại.");
+            }
+
+            var staffUser = await _userManager.FindByIdAsync(staffUserId.ToString());
+            if (staffUser == null)
+            {
+                return ApiResponse<ChatConversationDto>.ErrorResponse("Tài khoản cán bộ không tồn tại.");
+            }
+
+            var roles = await _userManager.GetRolesAsync(staffUser);
+            bool isAdmin = roles.Any(r => r.Equals("Admin", StringComparison.OrdinalIgnoreCase));
+            bool isManager = roles.Any(r => r.Equals("Manager", StringComparison.OrdinalIgnoreCase));
+
+            if (!isAdmin && !isManager)
+            {
+                bool isOnDuty = await IsStaffOnDutyAsync(staffUserId);
+                if (!isOnDuty)
+                {
+                    return ApiResponse<ChatConversationDto>.ErrorResponse(
+                        "Bạn hiện không có trong ca trực tại thời điểm này nên không thể tiếp nhận cuộc trò chuyện.");
+                }
+            }
+
+            if (conv.AssignedStaffUserId.HasValue && conv.AssignedStaffUserId.Value != staffUserId && !isAdmin)
+            {
+                var currentAssigned = await _userManager.FindByIdAsync(conv.AssignedStaffUserId.Value.ToString());
+                return ApiResponse<ChatConversationDto>.ErrorResponse(
+                    $"Cuộc trò chuyện này đã do cán bộ {currentAssigned?.FullName ?? "khác"} tiếp nhận độc quyền.");
+            }
+
+            conv.AssignedStaffUserId = staffUserId;
+            _conversationRepo.Update(conv);
+            await _unitOfWork.SaveChangesAsync();
+
+            var dto = await MapConversationDtoAsync(conv);
+            return ApiResponse<ChatConversationDto>.SuccessResponse(dto, "Tiếp nhận cuộc trò chuyện thành công.");
         }
 
         // ─────────────────────────────────────────────────────────────────
@@ -622,7 +803,7 @@ namespace HUIT_RoMan.Application.Modules.Chat.Services
                     .ToList();
             }
 
-            // Nếu hôm nay đơn vị chưa có ca trực cụ thể, tự động lấy Cán bộ / Thủ thư phụ trách
+            // Nếu hôm nay đơn vị chưa có ca trực cụ thể, lấy thông tin cán bộ phụ trách nhưng ĐÁNH DẤU RÕ RÀNG là IsActiveShift = false
             if (!result.Any())
             {
                 var departmentStaffQuery = allEmployees
@@ -663,15 +844,124 @@ namespace HUIT_RoMan.Application.Modules.Chat.Services
                         DepartmentId = emp.User.DepartmentId,
                         DepartmentName = emp.User.Department?.Name ?? (isLibraryStaff ? "Thư viện HUIT" : "Đơn vị quản lý"),
                         Role = primaryRole,
-                        ShiftName = "Hỗ trợ thường trực",
-                        ShiftTimeRange = "07:00 - 21:00",
-                        IsActiveShift = true,
-                        IsOnline = true
+                        ShiftName = "Chưa có ca trực hôm nay",
+                        ShiftTimeRange = "Ngoài giờ trực",
+                        IsActiveShift = false,
+                        IsOnline = false
                     });
                 }
             }
 
             return ApiResponse<List<OnDutyStaffDto>>.SuccessResponse(result);
+        }
+
+        // ─────────────────────────────────────────────────────────────────
+        // 8. TÌM NHÂN VIÊN TRỰC BAN ĐANG TRONG CA TRỰC ĐỂ GHÉP CẶP VỚI NGƯỜI DÙNG
+        // ─────────────────────────────────────────────────────────────────
+        public async Task<User?> FindActiveOnDutyStaffAsync(int? departmentId = null)
+        {
+            var nowUtc = DateTime.UtcNow;
+            var vnTime = nowUtc.AddHours(7); // Giờ Việt Nam (UTC+7)
+            var today = vnTime.Date;
+            var currentTime = vnTime.TimeOfDay;
+
+            var shifts = await _shiftRepo.GetAllAsync(s => s.Employees);
+            var todayShifts = shifts
+                .Where(s => s.Date.Date == today && s.Status != "Hủy")
+                .ToList();
+
+            var allEmployees = await _employeeRepo.GetAllAsync(e => e.User, e => e.User.Department);
+
+            // 1. Tìm các ca trực đang hoạt động tại thời điểm hiện tại (StartTime <= now <= EndTime hoặc Status == "Đang trực")
+            var activeShifts = todayShifts
+                .Where(s => (s.StartTime <= currentTime && currentTime <= s.EndTime) || s.Status == "Đang trực")
+                .ToList();
+
+            var activeEmployeeIds = activeShifts
+                .SelectMany(s => s.Employees)
+                .Select(e => e.Id)
+                .Distinct()
+                .ToList();
+
+            var onDutyEmployees = allEmployees
+                .Where(e => activeEmployeeIds.Contains(e.Id) && e.User != null && e.Status != "Nghỉ việc")
+                .ToList();
+
+            // Nếu người dùng thuộc đơn vị cụ thể, ưu tiên nhân viên trực của đơn vị đó
+            if (departmentId.HasValue)
+            {
+                var deptMatches = onDutyEmployees.Where(e => e.User?.DepartmentId == departmentId.Value).ToList();
+                if (deptMatches.Any())
+                {
+                    onDutyEmployees = deptMatches;
+                }
+            }
+
+            // Đếm số lượng cuộc hội thoại đang mở (Open) mà từng nhân viên đang phụ trách để cân bằng tải
+            var openConversations = await _conversationRepo.FindAsync(c => c.Status == "Open" && c.AssignedStaffUserId.HasValue);
+            var convCountDict = openConversations
+                .GroupBy(c => c.AssignedStaffUserId!.Value)
+                .ToDictionary(g => g.Key, g => g.Count());
+
+            if (onDutyEmployees.Any())
+            {
+                // Chọn nhân viên đang trực có số cuộc hội thoại đang xử lý ít nhất
+                var chosen = onDutyEmployees
+                    .OrderBy(e => convCountDict.TryGetValue(e.UserId, out var cnt) ? cnt : 0)
+                    .FirstOrDefault();
+                if (chosen?.User != null)
+                {
+                    return chosen.User;
+                }
+            }
+
+            // 2. Nếu tại phút này chưa có ca trực nào đang hoạt động (chưa đến giờ trực hoặc ngoài ca):
+            // Tuyệt đối không tự gán bừa cho nhân viên chưa đến ca trực.
+            return null;
+        }
+
+        // ─────────────────────────────────────────────────────────────────
+        // 9. KIỂM TRA NHÂN VIÊN CÓ ĐANG TRONG CA TRỰC TẠI THỜI ĐIỂM HIỆN TẠI KHÔNG
+        // ─────────────────────────────────────────────────────────────────
+        public async Task<bool> IsStaffOnDutyAsync(int staffUserId)
+        {
+            var user = await _userManager.FindByIdAsync(staffUserId.ToString());
+            if (user == null) return false;
+
+            var roles = await _userManager.GetRolesAsync(user);
+            // Quản trị viên (Admin) và Quản lý đơn vị (Manager) luôn có quyền giám sát/hỗ trợ toàn hệ thống
+            if (roles.Contains("Admin", StringComparer.OrdinalIgnoreCase) ||
+                roles.Contains("Manager", StringComparer.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            var nowUtc = DateTime.UtcNow;
+            var vnTime = nowUtc.AddHours(7);
+            var today = vnTime.Date;
+            var currentTime = vnTime.TimeOfDay;
+
+            var emp = (await _employeeRepo.FindAsync(e => e.UserId == staffUserId)).FirstOrDefault();
+            if (emp == null) return false;
+
+            var shifts = await _shiftRepo.GetAllAsync(s => s.Employees);
+            var todayShifts = shifts
+                .Where(s => s.Date.Date == today && s.Status != "Hủy")
+                .ToList();
+
+            var myShiftsToday = todayShifts
+                .Where(s => s.Employees.Any(e => e.Id == emp.Id))
+                .ToList();
+
+            if (myShiftsToday.Any())
+            {
+                return myShiftsToday.Any(s =>
+                    (s.StartTime <= currentTime && currentTime <= s.EndTime) ||
+                    s.Status == "Đang trực");
+            }
+
+            // Nếu hôm nay nhân viên không có ca trực nào được phân công hoặc chưa đến ca:
+            return false;
         }
 
         // ─────────────────────────────────────────────────────────────────
@@ -681,6 +971,47 @@ namespace HUIT_RoMan.Application.Modules.Chat.Services
         {
             var userRoles = conv.User != null ? await _userManager.GetRolesAsync(conv.User) : new List<string>();
             var userPrimaryRole = ResolvePrimaryRole(userRoles);
+
+            // Lấy thông tin cán bộ trực ban đang phụ trách độc quyền
+            int? assignedStaffId = conv.AssignedStaffUserId;
+            string? assignedStaffName = null;
+            string? assignedStaffCardCode = null;
+            string? assignedStaffRole = null;
+            string? assignedStaffPosition = null;
+            string? assignedStaffShiftName = null;
+
+            if (assignedStaffId.HasValue)
+            {
+                var staffUser = await _userManager.FindByIdAsync(assignedStaffId.Value.ToString());
+                if (staffUser != null)
+                {
+                    assignedStaffName = staffUser.FullName;
+                    assignedStaffCardCode = staffUser.CardCode;
+                    var staffRoles = await _userManager.GetRolesAsync(staffUser);
+                    assignedStaffRole = ResolvePrimaryRole(staffRoles);
+
+                    var staffEmp = (await _employeeRepo.FindAsync(e => e.UserId == assignedStaffId.Value)).FirstOrDefault();
+                    assignedStaffPosition = staffEmp?.Position;
+
+                    // Lấy ca trực hôm nay của nhân viên nếu có
+                    var nowUtc = DateTime.UtcNow;
+                    var vnTime = nowUtc.AddHours(7);
+                    var today = vnTime.Date;
+                    var currentTime = vnTime.TimeOfDay;
+                    if (staffEmp != null)
+                    {
+                        var shifts = await _shiftRepo.GetAllAsync(s => s.Employees);
+                        var sToday = shifts.FirstOrDefault(s => s.Date.Date == today && s.Status != "Hủy" && s.Employees.Any(e => e.Id == staffEmp.Id));
+                        if (sToday != null)
+                        {
+                            bool isActive = (sToday.StartTime <= currentTime && currentTime <= sToday.EndTime) || sToday.Status == "Đang trực";
+                            assignedStaffShiftName = isActive
+                                ? (sToday.Name ?? $"{sToday.StartTime:hh\\:mm} - {sToday.EndTime:hh\\:mm}")
+                                : (currentTime < sToday.StartTime ? $"Chưa đến ca: {sToday.Name ?? $"{sToday.StartTime:hh\\:mm} - {sToday.EndTime:hh\\:mm}"}" : "Đã hết ca trực");
+                        }
+                    }
+                }
+            }
 
             // Lấy toàn bộ tin nhắn chưa bị xóa mềm, đã sắp xếp
             var rawMessages = (conv.ChatMessages ?? new List<ChatMessage>())
@@ -740,6 +1071,12 @@ namespace HUIT_RoMan.Application.Modules.Chat.Services
                 UserEmail = conv.User?.Email ?? "",
                 DepartmentName = conv.User?.Department?.Name,
                 UserRole = userPrimaryRole,
+                AssignedStaffUserId = assignedStaffId,
+                AssignedStaffName = assignedStaffName,
+                AssignedStaffCardCode = assignedStaffCardCode,
+                AssignedStaffRole = assignedStaffRole,
+                AssignedStaffPosition = assignedStaffPosition,
+                AssignedStaffShiftName = assignedStaffShiftName,
                 StartTime = conv.StartTime,
                 EndTime = conv.EndTime,
                 Status = conv.Status ?? "Open",

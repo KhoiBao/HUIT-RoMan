@@ -391,6 +391,7 @@ export default function AdminEquipmentsManagementTab({ onNotify, onSwitchTab }: 
   // Assign to room modal
   const [showAssignModal, setShowAssignModal] = useState<boolean>(false);
   const [assignEquipId, setAssignEquipId] = useState<number | "">("");
+  const [assignCatFilter, setAssignCatFilter] = useState<number | "ALL">("ALL");
   const [assignQuantity, setAssignQuantity] = useState<number>(1);
   const [assignStatus, setAssignStatus] = useState<string>("Hoạt động tốt");
 
@@ -532,6 +533,13 @@ export default function AdminEquipmentsManagementTab({ onNotify, onSwitchTab }: 
       return true;
     });
   }, [roomEquipments, roomStatusFilter, roomSearchTerm]);
+
+  // Filtered equipments for room assignment modal
+  const assignableEquipments = useMemo(() => {
+    return equipments.filter(
+      (eq) => assignCatFilter === "ALL" || eq.equipmentCategoryId === Number(assignCatFilter)
+    );
+  }, [equipments, assignCatFilter]);
 
   const roomTotalPages = Math.max(1, Math.ceil(filteredRoomEquipments.length / roomPageSize));
   const roomCurrentPage = Math.min(Math.max(1, roomPage), roomTotalPages);
@@ -759,6 +767,7 @@ export default function AdminEquipmentsManagementTab({ onNotify, onSwitchTab }: 
       onNotify(res.data?.message || "Đã phân bổ thiết bị vào phòng thành công!", "success");
       setShowAssignModal(false);
       setAssignEquipId("");
+      setAssignCatFilter("ALL");
       setAssignQuantity(1);
       await Promise.all([fetchRoomEquips(Number(selectedRoomId)), fetchData()]);
     } catch (err: any) {
@@ -1935,7 +1944,11 @@ export default function AdminEquipmentsManagementTab({ onNotify, onSwitchTab }: 
               <button
                 type="button"
                 className="modal-close-btn"
-                onClick={() => setShowAssignModal(false)}
+                onClick={() => {
+                  setShowAssignModal(false);
+                  setAssignCatFilter("ALL");
+                  setAssignEquipId("");
+                }}
               >
                 <XIcon size={16} />
               </button>
@@ -1943,6 +1956,36 @@ export default function AdminEquipmentsManagementTab({ onNotify, onSwitchTab }: 
 
             <form onSubmit={handleAssignToRoom}>
               <div className="modal-body">
+                <div className="form-group-admin">
+                  <label>Lọc theo danh mục thiết bị:</label>
+                  <select
+                    className="admin-input"
+                    value={assignCatFilter}
+                    onChange={(e) => {
+                      const val = e.target.value === "ALL" ? "ALL" : Number(e.target.value);
+                      setAssignCatFilter(val);
+                      if (val !== "ALL") {
+                        const matches = equipments.filter((eq) => eq.equipmentCategoryId === Number(val));
+                        if (!matches.some((eq) => eq.id === Number(assignEquipId))) {
+                          setAssignEquipId("");
+                        }
+                      }
+                    }}
+                  >
+                    <option value="ALL">-- Tất cả danh mục ({equipments.length}) --</option>
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} ({equipments.filter((eq) => eq.equipmentCategoryId === c.id).length})
+                      </option>
+                    ))}
+                  </select>
+                  {assignCatFilter !== "ALL" && (
+                    <span className="text-xs text-slate-500 block mt-1">
+                      Có <strong>{assignableEquipments.length}</strong> thiết bị trong danh mục này
+                    </span>
+                  )}
+                </div>
+
                 <div className="form-group-admin">
                   <label>Chọn thiết bị từ kho (*):</label>
                   <select
@@ -1952,14 +1995,53 @@ export default function AdminEquipmentsManagementTab({ onNotify, onSwitchTab }: 
                     required
                   >
                     <option value="">-- Chọn thiết bị kho --</option>
-                    {equipments.map((eq) => {
-                      const isMaint = isUnderMaintenance(eq.status);
-                      return (
-                        <option key={eq.id} value={eq.id} disabled={isMaint}>
-                          {eq.code ? `[${eq.code}] ` : ""}{eq.name} — {isMaint ? "[ĐANG BẢO TRÌ - KHÔNG THỂ PHÂN BỔ]" : `Còn trong kho: ${eq.availableQuantity ?? 0}/${eq.totalQuantity ?? 0} chiếc (${eq.categoryName})`}
-                        </option>
-                      );
-                    })}
+                    {assignCatFilter === "ALL" ? (
+                      <>
+                        {categories.map((c) => {
+                          const inCat = equipments.filter((eq) => eq.equipmentCategoryId === c.id);
+                          if (inCat.length === 0) return null;
+                          return (
+                            <optgroup key={c.id} label={`📁 ${c.name} (${inCat.length})`}>
+                              {inCat.map((eq) => {
+                                const isMaint = isUnderMaintenance(eq.status);
+                                return (
+                                  <option key={eq.id} value={eq.id} disabled={isMaint}>
+                                    {eq.code ? `[${eq.code}] ` : ""}{eq.name} — {isMaint ? "[ĐANG BẢO TRÌ]" : `Còn trong kho: ${eq.availableQuantity ?? 0}/${eq.totalQuantity ?? 0} chiếc`}
+                                  </option>
+                                );
+                              })}
+                            </optgroup>
+                          );
+                        })}
+                        {(() => {
+                          const uncategorized = equipments.filter(
+                            (eq) => !categories.some((c) => c.id === eq.equipmentCategoryId)
+                          );
+                          if (uncategorized.length === 0) return null;
+                          return (
+                            <optgroup label="Khác / Chưa phân loại">
+                              {uncategorized.map((eq) => {
+                                const isMaint = isUnderMaintenance(eq.status);
+                                return (
+                                  <option key={eq.id} value={eq.id} disabled={isMaint}>
+                                    {eq.code ? `[${eq.code}] ` : ""}{eq.name} — {isMaint ? "[ĐANG BẢO TRÌ]" : `Còn: ${eq.availableQuantity ?? 0}/${eq.totalQuantity ?? 0} chiếc`}
+                                  </option>
+                                );
+                              })}
+                            </optgroup>
+                          );
+                        })()}
+                      </>
+                    ) : (
+                      assignableEquipments.map((eq) => {
+                        const isMaint = isUnderMaintenance(eq.status);
+                        return (
+                          <option key={eq.id} value={eq.id} disabled={isMaint}>
+                            {eq.code ? `[${eq.code}] ` : ""}{eq.name} — {isMaint ? "[ĐANG BẢO TRÌ - KHÔNG THỂ PHÂN BỔ]" : `Còn trong kho: ${eq.availableQuantity ?? 0}/${eq.totalQuantity ?? 0} chiếc`}
+                          </option>
+                        );
+                      })
+                    )}
                   </select>
                   {assignEquipId && (() => {
                     const targetEq = equipments.find((eq) => eq.id === Number(assignEquipId));
@@ -2025,7 +2107,11 @@ export default function AdminEquipmentsManagementTab({ onNotify, onSwitchTab }: 
                 <button
                   type="button"
                   className="btn-cancel"
-                  onClick={() => setShowAssignModal(false)}
+                  onClick={() => {
+                    setShowAssignModal(false);
+                    setAssignCatFilter("ALL");
+                    setAssignEquipId("");
+                  }}
                 >
                   Hủy bỏ
                 </button>

@@ -1,6 +1,6 @@
 import { api } from "./api";
 
-export type IncidentTargetType = "Phòng" | "Thiết bị";
+export type IncidentTargetType = "Phòng" | "Thiết bị" | "Thiết bị trong phòng";
 
 export type IncidentCategory =
   | "Thiết bị hư hỏng"

@@ -85,11 +85,11 @@
 
 ### NHÓM C: KHAI THÁC PHÒNG VÀ ĐIỂM DANH
 
-#### 7. NV07 — Điểm danh Nhận phòng bằng OTP & Tự động Hủy No-Show (UC20 – UC23)
-* **Thay thế QR Code bằng OTP qua Gmail HUIT:** Đề cương yêu cầu QR code, nhưng nhóm đã cải tiến chuẩn hóa sang mã OTP 6 số bảo mật gửi trực tiếp đến Gmail người đặt (`@huit.edu.vn`) tại thời điểm mở cửa sổ nhận phòng.
-* **Cửa sổ nhận phòng nghiêm ngặt `[T - 15 phút, T)`:**
-  * *Trước `T - 15 phút`:* Chưa mở nhận phòng (nút check-in khóa).
-  * *Trong `[T - 15 phút, T)`:* Mở nhận phòng. Người dùng nhập mã OTP 6 số để xác thực hoặc cán bộ trực thực hiện check-in hộ (`STAFF_OVERRIDE`) khi có sự cố mạng/thiết bị.
+#### 7. NV07 — Điểm danh Nhận phòng bằng OTP & Tự động Hủy  (UC20 – UC23)
+* **OTP qua Gmail HUIT:** Đề cương yêu cầu QR code, nhưng nhóm đã cải tiến chuẩn hóa sang mã OTP 6 số bảo mật gửi trực tiếp đến Gmail người đặt (`@huit.edu.vn`) tại thời điểm mở cửa sổ nhận phòng.
+* **Cửa sổ nhận phòng nghiêm ngặt `15 phút`:**
+  * *Trước `15 phút`:* Chưa mở nhận phòng (nút check-in khóa).
+  * *Trong `15 phút`:* Mở nhận phòng. Người dùng nhập mã OTP 6 số để xác thực hoặc cán bộ trực thực hiện check-in hộ (`STAFF_OVERRIDE`) khi có sự cố mạng/thiết bị.
   * *Sau khi check-in:* Đơn và phòng chuyển sang trạng thái `Đang sử dụng`, kích hoạt phiên `UsageSession`.
 * **Tác vụ nền tự động hủy vắng mặt (`BookingNoShowWatcher`):**
   * Quét ngầm mỗi **30 giây**.

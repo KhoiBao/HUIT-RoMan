@@ -75,7 +75,7 @@ namespace HUIT_RoMan.API.Controllers
         [Authorize(Roles = "Admin,Manager,Employee")]
         public async Task<IActionResult> GetStaffConversations([FromQuery] string? status, [FromQuery] string? search)
         {
-            var res = await _chatService.GetConversationsForStaffAsync(status, search, _currentUser.DepartmentId, _currentUser.Role);
+            var res = await _chatService.GetConversationsForStaffAsync(status, search, _currentUser.DepartmentId, _currentUser.Role, _currentUser.UserId);
             return res.Success ? Ok(res) : BadRequest(res);
         }
 
@@ -177,6 +177,32 @@ namespace HUIT_RoMan.API.Controllers
                 await _hubContext.Clients.Group(groupName).SendAsync("ConversationReopened", new { ConversationId = id, ReopenedBy = userId });
             }
             return res.Success ? Ok(res) : BadRequest(res);
+        }
+
+        /// <summary>
+        /// Tiếp nhận cuộc trò chuyện độc quyền (Dành cho cán bộ đang có ca trực hoặc Admin / Quản lý)
+        /// </summary>
+        [HttpPost("conversations/{id}/assign")]
+        [Authorize]
+        public async Task<IActionResult> AssignConversation(int id)
+        {
+            if (!_currentUser.UserId.HasValue || _currentUser.UserId.Value <= 0) return Unauthorized();
+            if (!IsStaffRole())
+            {
+                return StatusCode(StatusCodes.Status403Forbidden,
+                    ApiResponse<ChatConversationDto>.ErrorResponse("Chỉ cán bộ trực ban hoặc Quản lý / Quản trị viên mới có quyền tiếp nhận cuộc trò chuyện."));
+            }
+
+            int userId = _currentUser.UserId.Value;
+
+            var res = await _chatService.AssignConversationAsync(id, userId);
+            if (!res.Success) return BadRequest(res);
+
+            var groupName = $"Conversation_{id}";
+            await _hubContext.Clients.Group(groupName).SendAsync("ConversationAssigned", res.Data);
+            await _hubContext.Clients.Group(ChatHub.StaffGroupName).SendAsync("ConversationAssigned", res.Data);
+
+            return Ok(res);
         }
 
         /// <summary>

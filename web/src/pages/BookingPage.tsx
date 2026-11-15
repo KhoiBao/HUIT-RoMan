@@ -22,6 +22,7 @@ import {
 import { ApprovalHistoryModal } from "../components/ApprovalHistoryModal";
 import { createFeedbackApi } from "../lib/feedback";
 import { useAuth } from "../auth/AuthContext";
+import { isStaffRole } from "../lib/auth";
 import { checkMyEligibility, type UserEligibility } from "../lib/violations";
 import {
   type AvailableRoom,
@@ -115,6 +116,39 @@ export default function BookingPage() {
   const { confirm } = useConfirm();
   const isStudent = isStudentRole(user?.role);
   const isLecturer = isLecturerRole(user?.role);
+  const isStaff = isStaffRole(user?.role);
+
+  // On-behalf booking state (for staff/librarian booking for someone else)
+  const [isOnBehalf, setIsOnBehalf] = useState<boolean>(false);
+  const [onBehalfUserId, setOnBehalfUserId] = useState<number | "">("");
+  const [onBehalfUser, setOnBehalfUser] = useState<any | null>(null);
+  const [userSearchText, setUserSearchText] = useState<string>("");
+  const [staffAutoApprove, setStaffAutoApprove] = useState<boolean>(true);
+  const [systemUsers, setSystemUsers] = useState<any[]>([]);
+
+  useEffect(() => {
+    if (isStaff) {
+      import("../lib/api").then(({ api }) => {
+        api.get("/api/Users")
+          .then((res) => {
+            const list = res.data?.data || res.data || [];
+            setSystemUsers(list);
+          })
+          .catch((err) => console.error("Failed to load users for booking on behalf:", err));
+      });
+    }
+  }, [isStaff]);
+
+  const filteredStaffUsers = useMemo(() => {
+    if (!userSearchText.trim()) return systemUsers;
+    const q = userSearchText.toLowerCase().trim();
+    return systemUsers.filter((u) => {
+      const name = (u.fullName || "").toLowerCase();
+      const code = (u.cardCode || u.userName || "").toLowerCase();
+      const dept = (u.departmentName || "").toLowerCase();
+      return name.includes(q) || code.includes(q) || dept.includes(q);
+    });
+  }, [systemUsers, userSearchText]);
 
   // Active Tab: "create" | "my-bookings" (auto-select from ?tab=my-bookings)
   const activeTab: "create" | "my-bookings" =
@@ -1163,7 +1197,23 @@ export default function BookingPage() {
     }
     setErrors({});
 
-    const payload = buildBookingPayload(form, selectedRooms, periods);
+    if (isStaff && isOnBehalf && !onBehalfUser) {
+      setSubmitError("Vui lòng chọn tài khoản sinh viên/người mượn được đặt hộ.");
+      return;
+    }
+
+    const extraPayload = isStaff && isOnBehalf && onBehalfUser
+      ? {
+          userId: onBehalfUser.id,
+          cardCode: onBehalfUser.cardCode || onBehalfUser.userName,
+          autoApprove: staffAutoApprove,
+          note: form.note
+            ? `[Thủ thư đặt hộ cho ${onBehalfUser.fullName} (${onBehalfUser.cardCode || onBehalfUser.userName})] ${form.note}`
+            : `Thủ thư đặt hộ tại quầy cho ${onBehalfUser.fullName} (${onBehalfUser.cardCode || onBehalfUser.userName})`,
+        }
+      : undefined;
+
+    const payload = buildBookingPayload(form, selectedRooms, periods, extraPayload);
 
     bookingSubmitLockRef.current = true;
     try {
@@ -1171,7 +1221,9 @@ export default function BookingPage() {
       const res = await createBookingApi(payload, bookingIdempotencyKeyRef.current);
       bookingIdempotencyKeyRef.current = crypto.randomUUID();
       setSubmitSuccess(
-        `Đăng ký mượn phòng thành công! Mã đặt phòng: #${res.id}. Trạng thái hiện tại: "Chờ duyệt".`
+        isOnBehalf && onBehalfUser
+          ? `Đã tạo đơn đặt phòng thành công cho ${onBehalfUser.fullName} (${onBehalfUser.cardCode || onBehalfUser.userName})! Mã đặt phòng: #${res.id}. Đơn đã được chuyển vào lịch sử của người đó.`
+          : `Đăng ký mượn phòng thành công! Mã đặt phòng: #${res.id}. Trạng thái hiện tại: "${res.status || "Chờ duyệt"}".`
       );
 
       // Reset form
@@ -1182,6 +1234,13 @@ export default function BookingPage() {
         purpose: "",
         note: "",
       }));
+
+      if (isOnBehalf) {
+        setIsOnBehalf(false);
+        setOnBehalfUserId("");
+        setOnBehalfUser(null);
+        setUserSearchText("");
+      }
     } catch (err: any) {
       const serverMsg =
         err.response?.data?.message ||
@@ -1712,6 +1771,115 @@ export default function BookingPage() {
                     onSubmit={handleBookingSubmit}
                     className="booking-form-card"
                   >
+                    {/* Chế độ đặt phòng hộ cho Thủ thư / Nhân viên */}
+                    {isStaff && (
+                      <div
+                        style={{
+                          background: isOnBehalf ? "#f0f9ff" : "#f8fafc",
+                          border: `1.5px solid ${isOnBehalf ? "#0284c7" : "#cbd5e1"}`,
+                          borderRadius: "10px",
+                          padding: "14px 16px",
+                          marginBottom: "20px",
+                          boxShadow: isOnBehalf ? "0 2px 8px rgba(2, 132, 199, 0.12)" : "none",
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px" }}>
+                          <label style={{ display: "flex", alignItems: "center", gap: "8px", cursor: "pointer", fontWeight: 600, color: "#0f172a", fontSize: "14px" }}>
+                            <input
+                              type="checkbox"
+                              checked={isOnBehalf}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                setIsOnBehalf(checked);
+                                if (!checked) {
+                                  setOnBehalfUserId("");
+                                  setOnBehalfUser(null);
+                                  setUserSearchText("");
+                                }
+                              }}
+                              style={{ width: "17px", height: "17px", cursor: "pointer" }}
+                            />
+                            <span>🧑‍🎓 Đặt phòng hộ cho Sinh viên / Giảng viên (Thủ thư đặt tại quầy)</span>
+                          </label>
+                          {isOnBehalf && (
+                            <span style={{ fontSize: "12px", background: "#e0f2fe", color: "#0369a1", padding: "2px 8px", borderRadius: "12px", fontWeight: 600 }}>
+                              Chế độ đặt hộ
+                            </span>
+                          )}
+                        </div>
+
+                        {isOnBehalf && (
+                          <div style={{ marginTop: "12px", display: "flex", flexDirection: "column", gap: "10px" }}>
+                            <div style={{ fontSize: "12.5px", color: "#475569" }}>
+                              Đơn đặt phòng sẽ được gán trực tiếp vào tài khoản người này và hiển thị trong <strong>Lịch sử đặt phòng</strong> của họ.
+                            </div>
+
+                            <div>
+                              <label style={{ display: "block", fontSize: "13px", fontWeight: 600, color: "#334155", marginBottom: "4px" }}>
+                                Tìm kiếm & Chọn người được đặt hộ (*):
+                              </label>
+                              <input
+                                type="text"
+                                className="input-admin"
+                                placeholder="Gõ MSSV, Mã thẻ, Họ tên để lọc..."
+                                value={userSearchText}
+                                onChange={(e) => setUserSearchText(e.target.value)}
+                                style={{ width: "100%", padding: "8px 10px", fontSize: "13.5px", borderRadius: "6px", border: "1px solid #cbd5e1", marginBottom: "6px" }}
+                              />
+
+                              <select
+                                className="input-admin"
+                                style={{ width: "100%", padding: "8px 10px", fontSize: "13.5px", borderRadius: "6px", border: "1px solid #cbd5e1" }}
+                                value={onBehalfUserId}
+                                onChange={(e) => {
+                                  const val = e.target.value ? Number(e.target.value) : "";
+                                  setOnBehalfUserId(val);
+                                  const found = systemUsers.find((u) => u.id === val);
+                                  setOnBehalfUser(found || null);
+                                }}
+                              >
+                                <option value="">-- Chọn tài khoản từ danh sách ({filteredStaffUsers.length} kết quả) --</option>
+                                {filteredStaffUsers.slice(0, 50).map((u) => (
+                                  <option key={u.id} value={u.id}>
+                                    {u.fullName} — Mã thẻ/MSSV: {u.cardCode || u.userName} ({u.role || "Người dùng"}) {u.departmentName ? `• ${u.departmentName}` : ""}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+
+                            {onBehalfUser && (
+                              <div style={{ background: "#e0f2fe", border: "1px solid #bae6fd", borderRadius: "6px", padding: "8px 12px", display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: "13px" }}>
+                                <div>
+                                  Đang đặt hộ cho: <strong>{onBehalfUser.fullName}</strong> (MSSV: <code style={{ color: "#0369a1", fontWeight: 700 }}>{onBehalfUser.cardCode || onBehalfUser.userName}</code>)
+                                  <span style={{ marginLeft: "8px", color: "#64748b" }}>• {onBehalfUser.email}</span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOnBehalfUserId("");
+                                    setOnBehalfUser(null);
+                                  }}
+                                  style={{ background: "none", border: "none", color: "#ef4444", cursor: "pointer", fontWeight: 600, fontSize: "12px" }}
+                                >
+                                  Hủy chọn
+                                </button>
+                              </div>
+                            )}
+
+                            <label style={{ display: "flex", alignItems: "center", gap: "8px", cursor: "pointer", fontSize: "13px", color: "#1e293b", marginTop: "4px" }}>
+                              <input
+                                type="checkbox"
+                                checked={staffAutoApprove}
+                                onChange={(e) => setStaffAutoApprove(e.target.checked)}
+                                style={{ width: "15px", height: "15px" }}
+                              />
+                              <span>Tự động phê duyệt ngay và cấp mã nhận phòng (Không cần qua hàng chờ duyệt)</span>
+                            </label>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     <div className="form-step-title">
                       <span className="step-num">1</span>
                       <h3>Chọn thời gian & Chế độ đặt</h3>
@@ -2750,7 +2918,26 @@ export default function BookingPage() {
                               <tr key={`${item.booking.id}-${item.detail.id}`}>
                                 {/* Mã / Hoạt động */}
                                 <td className="table-booking-id-col">
-                                  <div className="table-id-badge">#{item.booking.id}</div>
+                                  <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                                    <div className="table-id-badge">#{item.booking.id}</div>
+                                    {item.booking.note && (item.booking.note.toLowerCase().includes("đặt hộ") || item.booking.note.toLowerCase().includes("đặt dùm")) && (
+                                      <span
+                                        style={{
+                                          fontSize: "11px",
+                                          background: "#fef3c7",
+                                          color: "#b45309",
+                                          padding: "1px 6px",
+                                          borderRadius: "10px",
+                                          fontWeight: 600,
+                                          border: "1px solid #fde68a",
+                                          whiteSpace: "nowrap"
+                                        }}
+                                        title={item.booking.note}
+                                      >
+                                        Thủ thư đặt hộ
+                                      </span>
+                                    )}
+                                  </div>
                                   <div
                                     className="table-act-title"
                                     title={item.booking.activityName}

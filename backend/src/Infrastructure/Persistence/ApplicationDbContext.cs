@@ -185,6 +185,19 @@ namespace HUIT_RoMan.Infrastructure.Persistence
                 .HasForeignKey(s => s.UpdatedByUserId)
                 .OnDelete(DeleteBehavior.Restrict);
 
+            // Hai khóa ngoại cùng trỏ tới User trong ChatConversation:
+            // Người yêu cầu hỗ trợ (User) và Cán bộ trực ban phụ trách độc quyền (AssignedStaffUser).
+            modelBuilder.Entity<ChatConversation>()
+                .HasOne(c => c.User)
+                .WithMany(u => u.ChatConversations)
+                .HasForeignKey(c => c.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<ChatConversation>()
+                .HasOne(c => c.AssignedStaffUser)
+                .WithMany()
+                .HasForeignKey(c => c.AssignedStaffUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
             modelBuilder.Entity<RoomTypeCondition>()
                 .HasKey(rtc => new { rtc.RoomTypeId, rtc.UsageConditionId });
 

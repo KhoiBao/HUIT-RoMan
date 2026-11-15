@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../../auth/AuthContext";
 import { formatRole } from "../../lib/auth";
 import type {
@@ -7,6 +7,7 @@ import type {
   OnDutyStaffItem,
 } from "../../lib/chat";
 import {
+  assignConversation,
   closeConversation,
   deleteConversation,
   fetchConversationById,
@@ -25,6 +26,7 @@ import {
   TrashIcon,
   BanIcon,
   ChatIcon,
+  AlertTriangleIcon,
 } from "../Icon";
 import { useConfirm } from "../../context/ConfirmContext";
 import { formatTime24h } from "../../lib/dateTimeFormat";
@@ -46,6 +48,7 @@ export default function AdminChatTab({ onNotify }: Props) {
   const [isSending, setIsSending] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "Open" | "Closed">("Open");
+  const [assignmentFilter, setAssignmentFilter] = useState<"ALL" | "MINE" | "UNASSIGNED">("ALL");
   const [onDutyStaff, setOnDutyStaff] = useState<OnDutyStaffItem[]>([]);
   const [isUserTyping, setIsUserTyping] = useState(false);
 
@@ -112,6 +115,29 @@ export default function AdminChatTab({ onNotify }: Props) {
             "NewSupportMessage",
             (data: { conversation: ChatConversationItem; message: ChatMessageItem }) => {
               const curSelId = selectedConvIdRef.current;
+              const normalized = (user?.role || "").trim().toLowerCase();
+              const isMgrOrAdmin = normalized === "admin" || normalized === "manager" || normalized === "quản trị viên" || normalized === "quản lý";
+
+              // QUY TẮC: Khi 1 nhân viên đã nhận tin nhắn / phụ trách thì ẨN HOÀN TOÀN cho tất cả nhân viên khác (trừ Quản lý đơn vị, Admin)
+              if (!isMgrOrAdmin && data.conversation.assignedStaffUserId && data.conversation.assignedStaffUserId !== user?.id) {
+                setConversations((prev) => prev.filter((c) => c.id !== data.conversation.id));
+                if (curSelId === data.conversation.id) {
+                  setSelectedConvId(null);
+                  setActiveConv(null);
+                  setMessages([]);
+                  onNotifyRef.current("Cuộc trò chuyện này đã do cán bộ khác tiếp nhận độc quyền.", "info");
+                }
+                return;
+              }
+
+              // Nếu cuộc hội thoại chưa được gán: chỉ nhân viên đang trong ca trực mới nhận thông báo
+              if (!isMgrOrAdmin && !data.conversation.assignedStaffUserId) {
+                const isCurrentlyOnDuty = onDutyStaff.some((s) => s.userId === user?.id && s.isActiveShift);
+                if (!isCurrentlyOnDuty) {
+                  return;
+                }
+              }
+
               // Cập nhật danh sách conversations
               setConversations((prev) => {
                 const existingIndex = prev.findIndex((c) => c.id === data.conversation.id);
@@ -124,6 +150,7 @@ export default function AdminChatTab({ onNotify }: Props) {
 
                   updated[existingIndex] = {
                     ...updated[existingIndex],
+                    ...data.conversation,
                     lastMessageContent: data.message.content,
                     lastMessageTime: data.message.sentAt,
                     status: "Open",
@@ -181,6 +208,33 @@ export default function AdminChatTab({ onNotify }: Props) {
             );
             if (selectedConvIdRef.current === conversationId) {
               setActiveConv((prev) => (prev ? { ...prev, status: "Closed" } : null));
+            }
+          });
+
+          // Nhận sự kiện tiếp nhận cuộc hội thoại
+          hub.off("ConversationAssigned");
+          hub.on("ConversationAssigned", (updatedConv: ChatConversationItem) => {
+            const curSelId = selectedConvIdRef.current;
+            const normalized = (user?.role || "").trim().toLowerCase();
+            const isMgrOrAdmin = normalized === "admin" || normalized === "manager" || normalized === "quản trị viên" || normalized === "quản lý";
+
+            // Nếu nhân viên khác tiếp nhận và mình không phải Admin/Manager: ẩn hoàn toàn khỏi danh sách
+            if (!isMgrOrAdmin && updatedConv.assignedStaffUserId && updatedConv.assignedStaffUserId !== user?.id) {
+              setConversations((prev) => prev.filter((c) => c.id !== updatedConv.id));
+              if (curSelId === updatedConv.id) {
+                setSelectedConvId(null);
+                setActiveConv(null);
+                setMessages([]);
+                onNotifyRef.current("Cuộc trò chuyện này đã được cán bộ khác tiếp nhận.", "info");
+              }
+              return;
+            }
+
+            setConversations((prev) =>
+              prev.map((c) => (c.id === updatedConv.id ? { ...c, ...updatedConv } : c))
+            );
+            if (curSelId === updatedConv.id) {
+              setActiveConv((prev) => (prev ? { ...prev, ...updatedConv } : updatedConv));
             }
           });
 
@@ -284,30 +338,71 @@ export default function AdminChatTab({ onNotify }: Props) {
         });
       }
 
-      // Cập nhật last message trong danh sách bên trái
+      // Cập nhật last message và cán bộ phụ trách trong danh sách bên trái
       setConversations((prev) =>
         prev.map((c) =>
           c.id === selectedConvId
             ? {
-                ...c,
-                lastMessageContent: textToSend,
-                lastMessageTime: new Date().toISOString(),
-                messages: sentMsg
-                  ? c.messages?.some((m) => m.id === sentMsg.id)
-                    ? c.messages
-                    : [...(c.messages || []), sentMsg]
-                  : c.messages,
-              }
+              ...c,
+              assignedStaffUserId: c.assignedStaffUserId ?? user?.id,
+              assignedStaffName: c.assignedStaffName ?? user?.fullName,
+              assignedStaffCardCode: c.assignedStaffCardCode ?? user?.cardCode,
+              lastMessageContent: textToSend,
+              lastMessageTime: new Date().toISOString(),
+              messages: sentMsg
+                ? c.messages?.some((m) => m.id === sentMsg.id)
+                  ? c.messages
+                  : [...(c.messages || []), sentMsg]
+                : c.messages,
+            }
             : c
         )
       );
 
+      setActiveConv((prev) =>
+        prev && prev.id === selectedConvId
+          ? {
+            ...prev,
+            assignedStaffUserId: prev.assignedStaffUserId ?? user?.id,
+            assignedStaffName: prev.assignedStaffName ?? user?.fullName,
+            assignedStaffCardCode: prev.assignedStaffCardCode ?? user?.cardCode,
+          }
+          : prev
+      );
+
       scrollToBottom();
-    } catch (err) {
+    } catch (err: any) {
       console.error("Lỗi gửi tin nhắn:", err);
-      onNotify("Gửi tin nhắn thất bại. Vui lòng thử lại.", "warning");
+      const errMsg =
+        err.response?.data?.message ||
+        err.response?.data?.title ||
+        err.message ||
+        "Gửi tin nhắn thất bại. Vui lòng thử lại.";
+      onNotify(errMsg, "warning");
     } finally {
       setIsSending(false);
+    }
+  };
+
+  const [isAssigning, setIsAssigning] = useState(false);
+
+  // Tiếp nhận cuộc trò chuyện độc quyền
+  const handleAssignConversation = async () => {
+    if (!selectedConvId || isAssigning) return;
+    try {
+      setIsAssigning(true);
+      const updated = await assignConversation(selectedConvId);
+      setConversations((prev) =>
+        prev.map((c) => (c.id === selectedConvId ? { ...c, ...updated } : c))
+      );
+      setActiveConv((prev) => (prev ? { ...prev, ...updated } : updated));
+      onNotify("Bạn đã tiếp nhận hỗ trợ cuộc trò chuyện thành công.", "success");
+    } catch (err: any) {
+      console.error("Lỗi tiếp nhận cuộc trò chuyện:", err);
+      const msg = err.response?.data?.message || "Không thể tiếp nhận cuộc trò chuyện.";
+      onNotify(msg, "warning");
+    } finally {
+      setIsAssigning(false);
     }
   };
 
@@ -394,8 +489,52 @@ export default function AdminChatTab({ onNotify }: Props) {
   const isAdmin = normalizedRole === "admin" || normalizedRole === "quan-tri" || normalizedRole === "quản trị viên";
   const isManager = normalizedRole === "manager" || normalizedRole === "quan-ly" || normalizedRole === "quản lý" || normalizedRole === "quản lý đơn vị" || normalizedRole === "departmentmanager";
   const isEmployee = normalizedRole === "employee" || normalizedRole === "nhan-vien" || normalizedRole === "nhân viên" || normalizedRole === "thủ thư";
+  const isManagerOrAdmin = isAdmin || isManager;
   const canDeleteConversation = isAdmin || isManager || isEmployee;
-  const activeStaff = onDutyStaff.find((s) => s.isActiveShift) || onDutyStaff[0];
+
+  const myShift = onDutyStaff.find((s) => s.userId === user?.id);
+  const isUserActuallyOnDuty = Boolean(myShift?.isActiveShift);
+  const isUserOnDuty = isUserActuallyOnDuty || isManagerOrAdmin;
+
+  const myAssignedCount = useMemo(() => {
+    return conversations.filter((c) => c.assignedStaffUserId === user?.id).length;
+  }, [conversations, user?.id]);
+
+  const unassignedCount = useMemo(() => {
+    return conversations.filter((c) => !c.assignedStaffUserId).length;
+  }, [conversations]);
+
+  const totalVisibleCount = useMemo(() => {
+    if (isManagerOrAdmin) return conversations.length;
+    return conversations.filter(
+      (c) => c.assignedStaffUserId === user?.id || (!c.assignedStaffUserId && isUserOnDuty)
+    ).length;
+  }, [conversations, isManagerOrAdmin, user?.id, isUserOnDuty]);
+
+  const displayedConversations = useMemo(() => {
+    return conversations.filter((c) => {
+      // QUY TẮC HIỂN THỊ CA TRỰC VÀ ẨN CUỘC HỘI THOẠI ĐÃ ĐƯỢC NHÂN VIÊN TIẾP NHẬN:
+      // "Nếu có ca trực của nhân viên nào thì hiển thị cho nhân viên đó, khi nhân viên này nhận tin nhắn thì sẽ ẩn cho tất cả nhân viên khác trừ quản lý đơn vị, admin"
+      if (!isManagerOrAdmin) {
+        // Khi 1 nhân viên đã nhận tin nhắn / tiếp nhận: ẩn hoàn toàn đối với tất cả nhân viên khác
+        if (c.assignedStaffUserId && c.assignedStaffUserId !== user?.id) {
+          return false;
+        }
+        // Khi chưa có người nhận: chỉ hiển thị cho nhân viên đang có ca trực
+        if (!c.assignedStaffUserId && !isUserOnDuty) {
+          return false;
+        }
+      }
+
+      if (assignmentFilter === "MINE") {
+        return c.assignedStaffUserId === user?.id;
+      }
+      if (assignmentFilter === "UNASSIGNED") {
+        return !c.assignedStaffUserId;
+      }
+      return true;
+    });
+  }, [conversations, assignmentFilter, user?.id, isManagerOrAdmin, isUserOnDuty]);
 
   function getAvatarColor(role?: string) {
     if (role === "Lecturer") return { bg: "#f3e8ff", text: "#7e22ce" };
@@ -445,12 +584,114 @@ export default function AdminChatTab({ onNotify }: Props) {
               </span>
             </div>
             <div style={{ fontSize: "11.5px", color: "#64748b", marginTop: "1px" }}>
-              Cán bộ: <strong>{user?.fullName || (activeStaff ? activeStaff.fullName : "Thủ thư trực ban")}</strong> ({user?.cardCode || activeStaff?.code || "TV002"}) • {activeStaff?.shiftName || "Ca trực Thư viện"}
+              Cán bộ: <strong>{user?.fullName || "Thủ thư trực ban"}</strong> ({user?.cardCode || "TV002"})
+              {myShift && myShift.shiftTimeRange && myShift.shiftName !== "Chưa có ca trực hôm nay"
+                ? ` • ${myShift.shiftName} (${myShift.shiftTimeRange})`
+                : isUserActuallyOnDuty
+                ? ` • ${myShift?.shiftName || "Đang trực"}`
+                : ""}
             </div>
           </div>
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          {isUserActuallyOnDuty ? (
+            <span
+              style={{
+                backgroundColor: "#ecfdf5",
+                color: "#166534",
+                border: "1px solid #bbf7d0",
+                padding: "5px 10px",
+                borderRadius: "8px",
+                fontSize: "12px",
+                fontWeight: 600,
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+              }}
+              title="Bạn đang trong ca trực hoạt động tại thời điểm này và được hệ thống phân công tiếp nhận hỗ trợ."
+            >
+              <span style={{ width: "7px", height: "7px", borderRadius: "50%", backgroundColor: "#16a34a" }} />
+              <span>Đang trong ca trực • {myShift?.shiftName} ({myShift?.shiftTimeRange})</span>
+            </span>
+          ) : myShift && myShift.shiftTimeRange && myShift.shiftName !== "Chưa có ca trực hôm nay" ? (
+            <span
+              style={{
+                backgroundColor: "#fffbeb",
+                color: "#92400e",
+                border: "1px solid #fde68a",
+                padding: "5px 10px",
+                borderRadius: "8px",
+                fontSize: "12px",
+                fontWeight: 600,
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+              }}
+              title={`Lịch trực hôm nay của bạn là ${myShift.shiftName} (${myShift.shiftTimeRange}). Hiện tại chưa đến giờ trực hoặc đã qua ca trực.`}
+            >
+              <span style={{ width: "7px", height: "7px", borderRadius: "50%", backgroundColor: "#d97706" }} />
+              <span>Chưa đến ca trực • {myShift.shiftName} ({myShift.shiftTimeRange})</span>
+            </span>
+          ) : isAdmin ? (
+            <span
+              style={{
+                backgroundColor: "#f5f3ff",
+                color: "#6b21a8",
+                border: "1px solid #ddd6fe",
+                padding: "5px 10px",
+                borderRadius: "8px",
+                fontSize: "12px",
+                fontWeight: 600,
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+              }}
+              title="Bạn đang đăng nhập với vai trò Quản trị viên (Toàn quyền giám sát hội thoại)."
+            >
+              <span style={{ width: "7px", height: "7px", borderRadius: "50%", backgroundColor: "#9333ea" }} />
+              <span>Quản trị viên (Giám sát)</span>
+            </span>
+          ) : isManager ? (
+            <span
+              style={{
+                backgroundColor: "#f5f3ff",
+                color: "#6b21a8",
+                border: "1px solid #ddd6fe",
+                padding: "5px 10px",
+                borderRadius: "8px",
+                fontSize: "12px",
+                fontWeight: 600,
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+              }}
+              title="Bạn đang đăng nhập với vai trò Quản lý đơn vị (Quyền giám sát hội thoại)."
+            >
+              <span style={{ width: "7px", height: "7px", borderRadius: "50%", backgroundColor: "#9333ea" }} />
+              <span>Quản lý đơn vị (Giám sát)</span>
+            </span>
+          ) : (
+            <span
+              style={{
+                backgroundColor: "#f8fafc",
+                color: "#64748b",
+                border: "1px solid #e2e8f0",
+                padding: "5px 10px",
+                borderRadius: "8px",
+                fontSize: "12px",
+                fontWeight: 600,
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+              }}
+              title="Bạn không có ca trực tại thời điểm hiện tại. Bạn chỉ có quyền theo dõi đoạn chat."
+            >
+              <span style={{ width: "7px", height: "7px", borderRadius: "50%", backgroundColor: "#94a3b8" }} />
+              <span>Ngoài ca trực (Chỉ xem)</span>
+            </span>
+          )}
+
           <button
             type="button"
             onClick={() => loadConversations(true)}
@@ -556,6 +797,41 @@ export default function AdminChatTab({ onNotify }: Props) {
                 );
               })}
             </div>
+
+            {/* Bộ lọc phân công phụ trách độc quyền: Tất cả / Của tôi / Chờ nhận */}
+            <div style={{ display: "flex", gap: "4px", backgroundColor: "#ffffff", padding: "2px", borderRadius: "8px", border: "1px solid #e2e8f0" }}>
+              {(
+                [
+                  { key: "ALL", label: `Tất cả (${totalVisibleCount})` },
+                  { key: "MINE", label: `Của tôi (${myAssignedCount})` },
+                  { key: "UNASSIGNED", label: `Chờ nhận (${unassignedCount})` },
+                ] as const
+              ).map((tab) => {
+                const isSelected = assignmentFilter === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setAssignmentFilter(tab.key)}
+                    style={{
+                      flex: 1,
+                      padding: "4px 6px",
+                      borderRadius: "6px",
+                      border: "none",
+                      backgroundColor: isSelected ? "#eff6ff" : "transparent",
+                      color: isSelected ? "#1d4ed8" : "#64748b",
+                      fontSize: "11px",
+                      fontWeight: isSelected ? 700 : 500,
+                      cursor: "pointer",
+                      transition: "all 0.15s ease",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Danh sách các item cuộc trò chuyện */}
@@ -564,7 +840,7 @@ export default function AdminChatTab({ onNotify }: Props) {
               <div style={{ padding: "40px 20px", textAlign: "center", color: "#94a3b8", fontSize: "13px" }}>
                 Đang tải danh sách hội thoại...
               </div>
-            ) : conversations.length === 0 ? (
+            ) : displayedConversations.length === 0 ? (
               <div style={{ padding: "50px 20px", textAlign: "center", color: "#94a3b8" }}>
                 <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ margin: "0 auto 8px", display: "block" }}>
                   <polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
@@ -572,11 +848,15 @@ export default function AdminChatTab({ onNotify }: Props) {
                 </svg>
                 <div style={{ fontSize: "13px", fontWeight: 600 }}>Không có cuộc trò chuyện nào</div>
                 <div style={{ fontSize: "11.5px", marginTop: "4px" }}>
-                  Khi người dùng gửi tin nhắn hỗ trợ, danh sách sẽ hiển thị tại đây.
+                  {assignmentFilter === "MINE"
+                    ? "Bạn chưa phụ trách cuộc trò chuyện nào."
+                    : assignmentFilter === "UNASSIGNED"
+                      ? "Hiện không có cuộc hội thoại nào đang chờ tiếp nhận."
+                      : "Khi người dùng gửi tin nhắn hỗ trợ, danh sách sẽ hiển thị tại đây."}
                 </div>
               </div>
             ) : (
-              conversations.map((c) => {
+              displayedConversations.map((c) => {
                 const isSelected = selectedConvId === c.id;
                 const hasUnread = c.status !== "Closed" && (c.unreadCount || 0) > 0;
                 const avatarStyle = getAvatarColor(c.userRole);
@@ -660,14 +940,14 @@ export default function AdminChatTab({ onNotify }: Props) {
                               c.userRole === "Lecturer"
                                 ? "#f3e8ff"
                                 : c.userRole === "Student"
-                                ? "#ecfdf5"
-                                : "#e0f2fe",
+                                  ? "#ecfdf5"
+                                  : "#e0f2fe",
                             color:
                               c.userRole === "Lecturer"
                                 ? "#7e22ce"
                                 : c.userRole === "Student"
-                                ? "#047857"
-                                : "#0369a1",
+                                  ? "#047857"
+                                  : "#0369a1",
                             fontSize: "9.5px",
                             padding: "1px 5px",
                             borderRadius: "4px",
@@ -676,6 +956,56 @@ export default function AdminChatTab({ onNotify }: Props) {
                         >
                           {formatRole(c.userRole)}
                         </span>
+                        {/* Phân công độc quyền */}
+                        {c.assignedStaffUserId === user?.id ? (
+                          <span
+                            style={{
+                              backgroundColor: "#dbeafe",
+                              color: "#1e40af",
+                              fontSize: "9.5px",
+                              padding: "1px 5px",
+                              borderRadius: "4px",
+                              fontWeight: 700,
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "3px",
+                            }}
+                          >
+                            <span style={{ width: "5px", height: "5px", borderRadius: "50%", backgroundColor: "#2563eb" }} />
+                            Bạn phụ trách
+                          </span>
+                        ) : c.assignedStaffUserId ? (
+                          <span
+                            style={{
+                              backgroundColor: "#fef3c7",
+                              color: "#92400e",
+                              fontSize: "9.5px",
+                              padding: "1px 5px",
+                              borderRadius: "4px",
+                              fontWeight: 600,
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "3px",
+                            }}
+                            title={`Cán bộ phụ trách: ${c.assignedStaffName || "Cán bộ khác"}`}
+                          >
+
+                          </span>
+                        ) : (
+                          <span
+                            style={{
+                              backgroundColor: "#f8fafc",
+                              color: "#64748b",
+                              border: "1px solid #cbd5e1",
+                              fontSize: "9px",
+                              padding: "1px 4px",
+                              borderRadius: "4px",
+                              fontWeight: 500,
+                            }}
+                          >
+                            ○ Chờ nhận
+                          </span>
+                        )}
                         {c.departmentName && (
                           <span style={{ fontSize: "10.5px", color: "#64748b", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "120px" }}>
                             {c.departmentName}
@@ -822,7 +1152,7 @@ export default function AdminChatTab({ onNotify }: Props) {
                   </div>
 
                   <div>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
                       <span style={{ fontWeight: 700, fontSize: "15px", color: "#0f172a" }}>
                         {activeConv.userName}
                       </span>
@@ -832,14 +1162,14 @@ export default function AdminChatTab({ onNotify }: Props) {
                             activeConv.userRole === "Lecturer"
                               ? "#f3e8ff"
                               : activeConv.userRole === "Student"
-                              ? "#ecfdf5"
-                              : "#e0f2fe",
+                                ? "#ecfdf5"
+                                : "#e0f2fe",
                           color:
                             activeConv.userRole === "Lecturer"
                               ? "#7e22ce"
                               : activeConv.userRole === "Student"
-                              ? "#047857"
-                              : "#0369a1",
+                                ? "#047857"
+                                : "#0369a1",
                           fontSize: "11px",
                           fontWeight: 600,
                           padding: "2px 8px",
@@ -864,6 +1194,53 @@ export default function AdminChatTab({ onNotify }: Props) {
                         <span style={{ width: "6px", height: "6px", borderRadius: "50%", backgroundColor: activeConv.status === "Open" ? "#16a34a" : "#94a3b8" }} />
                         {activeConv.status === "Open" ? "Đang mở" : "Đã kết thúc"}
                       </span>
+
+                      {/* Trạng thái phân công phụ trách độc quyền */}
+                      {activeConv.assignedStaffUserId ? (
+                        <span
+                          style={{
+                            backgroundColor: activeConv.assignedStaffUserId === user?.id ? "#dbeafe" : "#fef3c7",
+                            color: activeConv.assignedStaffUserId === user?.id ? "#1e40af" : "#92400e",
+                            border: `1px solid ${activeConv.assignedStaffUserId === user?.id ? "#bfdbfe" : "#fde68a"}`,
+                            fontSize: "11px",
+                            fontWeight: 600,
+                            padding: "2px 8px",
+                            borderRadius: "10px",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "5px",
+                          }}
+                        >
+                          {activeConv.assignedStaffUserId === user?.id ? (
+                            <>
+                              <span style={{ width: "6px", height: "6px", borderRadius: "50%", backgroundColor: "#2563eb" }} />
+                              <span>Bạn phụ trách</span>
+                            </>
+                          ) : (
+                            <>
+
+                            </>
+                          )}
+                        </span>
+                      ) : (
+                        <span
+                          style={{
+                            backgroundColor: "#f1f5f9",
+                            color: "#475569",
+                            border: "1px solid #cbd5e1",
+                            fontSize: "11px",
+                            fontWeight: 600,
+                            padding: "2px 8px",
+                            borderRadius: "10px",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "5px",
+                          }}
+                        >
+                          <span>○</span>
+                          <span>Chờ cán bộ tiếp nhận</span>
+                        </span>
+                      )}
                     </div>
 
                     <div style={{ fontSize: "11.5px", color: "#64748b", marginTop: "2px", display: "flex", gap: "10px", flexWrap: "wrap" }}>
@@ -876,7 +1253,36 @@ export default function AdminChatTab({ onNotify }: Props) {
 
                 {/* NÚT THAO TÁC */}
                 <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                  {activeConv.status === "Open" && (
+                  {activeConv.status === "Open" && !activeConv.assignedStaffUserId && (isUserActuallyOnDuty || isManagerOrAdmin) && (
+                    <button
+                      type="button"
+                      onClick={handleAssignConversation}
+                      disabled={isAssigning}
+                      style={{
+                        padding: "6px 14px",
+                        borderRadius: "8px",
+                        backgroundColor: "#2563eb",
+                        color: "#ffffff",
+                        border: "none",
+                        fontSize: "12px",
+                        fontWeight: 600,
+                        cursor: isAssigning ? "not-allowed" : "pointer",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "6px",
+                        boxShadow: "0 1px 3px rgba(37,99,235,0.25)",
+                        transition: "all 0.15s ease",
+                      }}
+                      title="Tiếp nhận hỗ trợ cuộc trò chuyện này"
+                    >
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                      <span>{isAssigning ? "Đang nhận..." : "Tiếp nhận hỗ trợ"}</span>
+                    </button>
+                  )}
+
+                  {activeConv.status === "Open" && (activeConv.assignedStaffUserId === user?.id || isAdmin) && (
                     <button
                       type="button"
                       onClick={handleCloseConversation}
@@ -960,17 +1366,21 @@ export default function AdminChatTab({ onNotify }: Props) {
                   </div>
                 ) : (
                   messages.map((m) => {
-                    const isStaff = m.isFromStaff;
-                    const isMine = isStaff; // Góc nhìn nhân sự: tin nhân sự là của tôi (bên phải)
-                    const roleDisplay = isStaff
-                      ? m.senderRole === "Admin"
-                        ? "Quản trị viên"
-                        : m.senderRole === "Manager"
-                        ? "Quản lý Thư viện"
-                        : "Thủ thư trực"
-                      : formatRole(m.senderRole || activeConv?.userRole);
+                    const isStaffSide = m.isFromStaff; // Tin cán bộ/nhân sự hiển thị bên phải, tin độc giả bên trái
+                    const isActuallyMe = Boolean(
+                      user && (
+                        (m.userId && Number(m.userId) === Number(user.id)) ||
+                        (m.senderCardCode && user.cardCode === m.senderCardCode)
+                      )
+                    );
 
-                    const initial = m.senderName ? m.senderName.charAt(0).toUpperCase() : "U";
+                    // Sử dụng formatRole chuẩn toàn hệ thống (Admin -> Quản trị viên, Manager -> Quản lý đơn vị, Employee -> Nhân viên...)
+                    const roleDisplay = formatRole(m.senderRole || (m.isFromStaff ? (user?.role || "Employee") : activeConv?.userRole));
+
+                    const senderDisplayName = isActuallyMe ? "Bạn" : (m.senderName || (m.isFromStaff ? "Cán bộ trực" : "Người dùng"));
+                    const initial = m.senderName ? m.senderName.charAt(0).toUpperCase() : (isStaffSide ? "C" : "U");
+                    const myInitial = user?.fullName ? user.fullName.charAt(0).toUpperCase() : "T";
+                    const avatarLetter = isActuallyMe ? myInitial : initial;
                     const avatarStyle = getAvatarColor(m.senderRole || activeConv?.userRole);
 
                     return (
@@ -978,7 +1388,7 @@ export default function AdminChatTab({ onNotify }: Props) {
                         key={m.id || `${m.userId}-${m.sentAt}`}
                         style={{
                           display: "flex",
-                          flexDirection: isMine ? "row-reverse" : "row",
+                          flexDirection: isStaffSide ? "row-reverse" : "row",
                           alignItems: "flex-start",
                           gap: "10px",
                         }}
@@ -989,8 +1399,8 @@ export default function AdminChatTab({ onNotify }: Props) {
                             width: "32px",
                             height: "32px",
                             borderRadius: "50%",
-                            backgroundColor: isMine ? "#1d4ed8" : avatarStyle.bg,
-                            color: isMine ? "#ffffff" : avatarStyle.text,
+                            backgroundColor: isStaffSide ? "#1d4ed8" : avatarStyle.bg,
+                            color: isStaffSide ? "#ffffff" : avatarStyle.text,
                             display: "flex",
                             alignItems: "center",
                             justifyContent: "center",
@@ -1000,7 +1410,7 @@ export default function AdminChatTab({ onNotify }: Props) {
                             boxShadow: "0 1px 3px rgba(0,0,0,0.08)",
                           }}
                         >
-                          {isMine ? (user?.fullName?.charAt(0).toUpperCase() || "T") : initial}
+                          {avatarLetter}
                         </div>
 
                         {/* Nội dung tin nhắn + header */}
@@ -1008,7 +1418,7 @@ export default function AdminChatTab({ onNotify }: Props) {
                           style={{
                             display: "flex",
                             flexDirection: "column",
-                            alignItems: isMine ? "flex-end" : "flex-start",
+                            alignItems: isStaffSide ? "flex-end" : "flex-start",
                             maxWidth: "70%",
                           }}
                         >
@@ -1016,26 +1426,26 @@ export default function AdminChatTab({ onNotify }: Props) {
                             style={{
                               fontSize: "11px",
                               fontWeight: 600,
-                              color: isMine ? "#1d4ed8" : "#334155",
+                              color: isStaffSide ? "#1d4ed8" : "#334155",
                               display: "flex",
                               alignItems: "center",
                               gap: "6px",
                               marginBottom: "3px",
                             }}
                           >
-                            <span>{isMine ? "Bạn" : m.senderName}</span>
+                            <span>{senderDisplayName}</span>
                             <span
                               style={{
-                                backgroundColor: isMine
+                                backgroundColor: isStaffSide
                                   ? "#dbeafe"
                                   : m.senderRole === "Lecturer"
-                                  ? "#f3e8ff"
-                                  : "#ecfdf5",
-                                color: isMine
+                                    ? "#f3e8ff"
+                                    : "#ecfdf5",
+                                color: isStaffSide
                                   ? "#1e40af"
                                   : m.senderRole === "Lecturer"
-                                  ? "#7e22ce"
-                                  : "#047857",
+                                    ? "#7e22ce"
+                                    : "#047857",
                                 fontSize: "9px",
                                 padding: "1px 6px",
                                 borderRadius: "4px",
@@ -1050,20 +1460,20 @@ export default function AdminChatTab({ onNotify }: Props) {
                           <div
                             style={{
                               padding: "10px 15px",
-                              borderRadius: isMine
+                              borderRadius: isStaffSide
                                 ? "16px 16px 4px 16px"
                                 : "16px 16px 16px 4px",
-                              backgroundColor: isMine ? "#1d4ed8" : "#ffffff",
-                              backgroundImage: isMine
+                              backgroundColor: isStaffSide ? "#1d4ed8" : "#ffffff",
+                              backgroundImage: isStaffSide
                                 ? "linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%)"
                                 : "none",
-                              color: isMine ? "#ffffff" : "#0f172a",
+                              color: isStaffSide ? "#ffffff" : "#0f172a",
                               fontSize: "13px",
                               lineHeight: 1.5,
-                              boxShadow: isMine
+                              boxShadow: isStaffSide
                                 ? "0 2px 8px rgba(37, 99, 235, 0.25)"
                                 : "0 1px 4px rgba(0, 0, 0, 0.05)",
-                              border: isMine ? "none" : "1px solid #e2e8f0",
+                              border: isStaffSide ? "none" : "1px solid #e2e8f0",
                               wordBreak: "break-word",
                             }}
                           >
@@ -1102,7 +1512,7 @@ export default function AdminChatTab({ onNotify }: Props) {
                 <div ref={messagesEndRef} />
               </div>
 
-              {/* PHIÊN HỖ TRỢ ĐÃ KẾT THÚC: KHÓA CHAT HOÀN TOÀN */}
+              {/* PHIÊN HỖ TRỢ ĐÃ KẾT THÚC / BỊ KHÓA ĐỘC QUYỀN / NGOÀI CA TRỰC */}
               {activeConv.status === "Closed" ? (
                 <div
                   style={{
@@ -1120,6 +1530,44 @@ export default function AdminChatTab({ onNotify }: Props) {
                 >
                   <BanIcon size={16} className="text-slate-400" />
                   <span>Phiên hỗ trợ này đã kết thúc. Không thể gửi thêm tin nhắn.</span>
+                </div>
+              ) : activeConv.assignedStaffUserId && activeConv.assignedStaffUserId !== user?.id && !isAdmin ? (
+                <div
+                  style={{
+                    padding: "16px 20px",
+                    backgroundColor: "#fffbeb",
+                    borderTop: "1px solid #fef3c7",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: "10px",
+                    color: "#92400e",
+                    fontSize: "13px",
+                    fontWeight: 600,
+                  }}
+                >
+                  <BanIcon size={18} className="text-amber-600" />
+                  <span>
+                    Đoạn chat này đang do cán bộ <strong>{activeConv.assignedStaffName || "khác"}</strong> phụ trách. Bạn chỉ có quyền xem, không thể can thiệp vào đoạn chat này.
+                  </span>
+                </div>
+              ) : !isUserOnDuty && !isAdmin && !activeConv.assignedStaffUserId ? (
+                <div
+                  style={{
+                    padding: "16px 20px",
+                    backgroundColor: "#f8fafc",
+                    borderTop: "1px solid #e2e8f0",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: "8px",
+                    color: "#64748b",
+                    fontSize: "13px",
+                    fontWeight: 500,
+                  }}
+                >
+                  <AlertTriangleIcon size={16} className="text-amber-500" />
+                  <span>Bạn hiện không trong ca trực. Chỉ nhân viên đang có ca trực mới được tiếp nhận cuộc trò chuyện này.</span>
                 </div>
               ) : (
                 <>

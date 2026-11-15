@@ -30,6 +30,12 @@ export interface ChatConversationItem {
   startTime: string;
   endTime?: string;
   status: "Open" | "Closed" | string;
+  assignedStaffUserId?: number | null;
+  assignedStaffName?: string | null;
+  assignedStaffCardCode?: string | null;
+  assignedStaffRole?: string | null;
+  assignedStaffPosition?: string | null;
+  assignedStaffShiftName?: string | null;
   lastMessageContent?: string;
   lastMessageTime?: string;
   unreadCount: number;
@@ -241,6 +247,11 @@ export async function createNewConversation(params?: {
 export async function reopenConversation(id: number): Promise<boolean> {
   const res = await api.post(`/api/Chat/conversations/${id}/reopen`);
   return res.data?.success ?? true;
+}
+
+export async function assignConversation(id: number): Promise<ChatConversationItem> {
+  const res = await api.post(`/api/Chat/conversations/${id}/assign`);
+  return res.data?.data || res.data;
 }
 
 export async function deleteChatMessage(messageId: number): Promise<boolean> {

@@ -68,9 +68,22 @@ namespace HUIT_RoMan.Application.Modules.Booking.Services
             if (_currentUser.UserId == null)
                 return ApiResponse<BookingResponseDto>.ErrorResponse("Bạn cần đăng nhập để đặt phòng.");
 
-            var targetUserId = (_currentUser.IsAdmin || (_currentUser.Role == "Employee" || _currentUser.Role == "Manager")) && request.UserId.HasValue
+            var isStaff = _currentUser.IsAdmin || _currentUser.Role == "Employee" || _currentUser.Role == "Manager";
+
+            var targetUserId = isStaff && request.UserId.HasValue
                 ? request.UserId.Value
                 : _currentUser.UserId.Value;
+
+            // Nếu thủ thư/nhân sự đặt hộ mà chưa có UserId nhưng gửi CardCode / MSSV
+            if (isStaff && !request.UserId.HasValue && !string.IsNullOrWhiteSpace(request.CardCode))
+            {
+                var trimmedCode = request.CardCode.Trim();
+                var userByCode = await _userRepo.FirstOrDefaultAsync(u => u.CardCode == trimmedCode || u.UserName == trimmedCode);
+                if (userByCode != null)
+                {
+                    targetUserId = userByCode.Id;
+                }
+            }
 
             // Chống gửi trùng
             var idempotencyKey = string.IsNullOrWhiteSpace(request.IdempotencyKey)
@@ -287,8 +300,6 @@ namespace HUIT_RoMan.Application.Modules.Booking.Services
                 }
             }
 
-            var isStaff = _currentUser.IsAdmin || _currentUser.Role == "Employee" || _currentUser.Role == "Manager";
-
             // Nhân sự tạo đơn hộ có thể duyệt ngay; sinh viên/giảng viên chỉ được duyệt
             // tự động khi quản lý đã bật chế độ tự động duyệt.
             var staffAutoApprove = isStaff && request.AutoApprove == true;
@@ -312,12 +323,24 @@ namespace HUIT_RoMan.Application.Modules.Booking.Services
             var initialStatus = autoApproved ? "Đã duyệt" : "Chờ duyệt";
 
             // Create Booking
+            var bookingNote = request.Note ?? "";
+            if (isStaff && targetUserId != _currentUser.UserId.Value)
+            {
+                var staffUser = await _userRepo.GetByIdAsync(_currentUser.UserId.Value);
+                var staffName = staffUser?.FullName ?? _currentUser.Role ?? "Thủ thư";
+                var tag = $"[Thủ thư {staffName} đặt hộ]";
+                if (!bookingNote.Contains("đặt hộ", StringComparison.OrdinalIgnoreCase) && !bookingNote.Contains("đặt dùm", StringComparison.OrdinalIgnoreCase))
+                {
+                    bookingNote = string.IsNullOrWhiteSpace(bookingNote) ? tag : $"{tag} {bookingNote}";
+                }
+            }
+
             var booking = new Domain.Entities.Booking
             {
                 ActivityName = request.ActivityName,
                 Purpose = request.Purpose,
                 GuestCount = request.GuestCount,
-                Note = request.Note ?? "",
+                Note = bookingNote,
                 Status = initialStatus,
                 RejectionReason = "",
                 UserId = targetUserId,
@@ -442,12 +465,35 @@ namespace HUIT_RoMan.Application.Modules.Booking.Services
             if (_currentUser.UserId == null)
                 return ApiResponse<IEnumerable<BookingResponseDto>>.ErrorResponse("Bạn cần đăng nhập.");
 
-            var bookings = await _bookingRepo.FindAsync(
-                b => b.UserId == _currentUser.UserId.Value,
+            var currentUserId = _currentUser.UserId.Value;
+            var currentUser = await _userRepo.GetByIdAsync(currentUserId);
+            var cardCode = currentUser?.CardCode?.Trim();
+            var userName = currentUser?.UserName?.Trim();
+
+            var bookings = (await _bookingRepo.FindAsync(
+                b => b.UserId == currentUserId
+                     || (!string.IsNullOrEmpty(cardCode) && b.Note != null && b.Note.Contains(cardCode))
+                     || (!string.IsNullOrEmpty(userName) && b.Note != null && b.Note.Contains(userName)),
                 b => b.User,
                 b => b.BookingDetails,
                 b => b.ApprovedByUser
-            );
+            )).ToList();
+
+            // Tự động chuẩn hóa UserId cho các đơn trước đây do nhân sự tạo hộ cho MSSV này nhưng bị gán UserId của nhân sự
+            var needsSave = false;
+            foreach (var b in bookings)
+            {
+                if (b.UserId != currentUserId)
+                {
+                    b.UserId = currentUserId;
+                    _bookingRepo.Update(b);
+                    needsSave = true;
+                }
+            }
+            if (needsSave)
+            {
+                await _unitOfWork.SaveChangesAsync();
+            }
 
             var dtos = await MapBookingListAsync(bookings);
             return ApiResponse<IEnumerable<BookingResponseDto>>.SuccessResponse(dtos);
@@ -1412,7 +1458,8 @@ namespace HUIT_RoMan.Application.Modules.Booking.Services
                 EndPeriodName   = bd.EndPeriod?.Name,
                 GuestCount      = bd.GuestCount,
                 Status          = bd.Status,
-                BookedByName    = bd.Booking?.User?.FullName ?? bd.Booking?.User?.UserName
+                BookedByName    = bd.Booking?.User?.FullName ?? bd.Booking?.User?.UserName,
+                RepresentativeName = ExtractRepresentativeName(bd.Booking)
             }).OrderBy(s => s.StartAt).ToList();
 
             var dto = new RoomScheduleDto
@@ -1477,7 +1524,8 @@ namespace HUIT_RoMan.Application.Modules.Booking.Services
                     EndPeriodName   = bd.EndPeriod?.Name,
                     GuestCount      = bd.GuestCount,
                     Status          = bd.Status,
-                    BookedByName    = bd.Booking?.User?.FullName ?? bd.Booking?.User?.UserName
+                    BookedByName    = bd.Booking?.User?.FullName ?? bd.Booking?.User?.UserName,
+                    RepresentativeName = ExtractRepresentativeName(bd.Booking)
                 })
                 .OrderBy(s => s.StartAt)
                 .ThenBy(s => s.RoomCode)
@@ -1486,6 +1534,39 @@ namespace HUIT_RoMan.Application.Modules.Booking.Services
             return ApiResponse<IEnumerable<RoomScheduleItemDto>>.SuccessResponse(
                 items,
                 $"Lịch đặt phòng từ {from:dd/MM/yyyy} đến {to:dd/MM/yyyy}");
+        }
+
+        private static string? ExtractRepresentativeName(Domain.Entities.Booking? booking)
+        {
+            if (booking == null) return null;
+
+            // 1. Kiểm tra Note: "Đăng ký thủ công tại quầy cho Nguyễn Văn D (2001230004)"
+            if (!string.IsNullOrWhiteSpace(booking.Note))
+            {
+                var match = System.Text.RegularExpressions.Regex.Match(booking.Note, @"(?:cho|dùm|hộ)\s+([^\(\r\n]+?)(?:\s*\(|\s*$)");
+                if (match.Success)
+                {
+                    var name = match.Groups[1].Value.Trim();
+                    if (!string.IsNullOrEmpty(name)) return name;
+                }
+            }
+
+            // 2. Kiểm tra ActivityName: "Đặt phòng trực tiếp (Nguyễn Văn D)"
+            if (!string.IsNullOrWhiteSpace(booking.ActivityName))
+            {
+                var match = System.Text.RegularExpressions.Regex.Match(booking.ActivityName, @"\(([^)]+)\)");
+                if (match.Success)
+                {
+                    var name = match.Groups[1].Value.Trim();
+                    if (!string.IsNullOrEmpty(name) && !name.Equals("Thư viện", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return name;
+                    }
+                }
+            }
+
+            // 3. Mặc định là tên người dùng của đơn đặt phòng
+            return booking.User?.FullName ?? booking.User?.UserName;
         }
 
         // ─────────────────────────────────────────────────────────────────

@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { api } from "../../lib/api";
-import { TvIcon, PlusIcon, AlertTriangleIcon, XIcon, CheckIcon, WrenchIcon, BanIcon } from "../Icon";
+import { TvIcon, PlusIcon, AlertTriangleIcon, XIcon, CheckIcon, WrenchIcon, BanIcon, SearchIcon } from "../Icon";
 import { useConfirm } from "../../context/ConfirmContext";
 
 export interface RoomEquipmentItem {
@@ -80,10 +80,39 @@ export default function AdminEquipmentsModal({
 
   // Add equipment to room form
   const [showAddForm, setShowAddForm] = useState<boolean>(false);
+  const [assignCategoryFilter, setAssignCategoryFilter] = useState<number | "ALL">("ALL");
   const [selectedEquipId, setSelectedEquipId] = useState<number | "">("");
   const [quantity, setQuantity] = useState<number>(1);
   const [equipStatus, setEquipStatus] = useState<string>("Hoạt động tốt");
   const [submitting, setSubmitting] = useState<boolean>(false);
+
+  // Warehouse subtab filter & search
+  const [warehouseCatFilter, setWarehouseCatFilter] = useState<number | "ALL">("ALL");
+  const [warehouseSearchTerm, setWarehouseSearchTerm] = useState<string>("");
+
+  // Filtered warehouse equipments for allocation to room
+  const assignableWarehouseEquips = useMemo(() => {
+    return warehouseEquipments.filter(
+      (w) => assignCategoryFilter === "ALL" || w.equipmentCategoryId === Number(assignCategoryFilter)
+    );
+  }, [warehouseEquipments, assignCategoryFilter]);
+
+  // Filtered warehouse equipments for Warehouse tab
+  const filteredWarehouseEquipments = useMemo(() => {
+    return warehouseEquipments.filter((w) => {
+      if (warehouseCatFilter !== "ALL" && w.equipmentCategoryId !== Number(warehouseCatFilter)) {
+        return false;
+      }
+      if (warehouseSearchTerm.trim()) {
+        const q = warehouseSearchTerm.toLowerCase().trim();
+        const matchesCode = (w.code || "").toLowerCase().includes(q);
+        const matchesName = (w.name || "").toLowerCase().includes(q);
+        const matchesDesc = (w.description || "").toLowerCase().includes(q);
+        if (!matchesCode && !matchesName && !matchesDesc) return false;
+      }
+      return true;
+    });
+  }, [warehouseEquipments, warehouseCatFilter, warehouseSearchTerm]);
 
   // Update existing equipment status in room
   const handleUpdateEquipmentStatus = async (item: RoomEquipmentItem, newStatus: string) => {
@@ -360,7 +389,37 @@ export default function AdminEquipmentsModal({
                   className="admin-inline-add-card"
                 >
                   <h5 className="inline-add-title">Phân bổ thiết bị từ kho vào phòng</h5>
-                  <div className="inline-grid-3">
+                  <div className="inline-grid-4">
+                    <div className="form-group-admin">
+                      <label>Danh mục thiết bị:</label>
+                      <select
+                        className="admin-input"
+                        value={assignCategoryFilter}
+                        onChange={(e) => {
+                          const val = e.target.value === "ALL" ? "ALL" : Number(e.target.value);
+                          setAssignCategoryFilter(val);
+                          if (val !== "ALL") {
+                            const matches = warehouseEquipments.filter((w) => w.equipmentCategoryId === Number(val));
+                            if (!matches.some((w) => w.id === Number(selectedEquipId))) {
+                              setSelectedEquipId("");
+                            }
+                          }
+                        }}
+                      >
+                        <option value="ALL">-- Tất cả danh mục ({warehouseEquipments.length}) --</option>
+                        {categories.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} ({warehouseEquipments.filter((w) => w.equipmentCategoryId === c.id).length})
+                          </option>
+                        ))}
+                      </select>
+                      {assignCategoryFilter !== "ALL" && (
+                        <span className="text-xs text-slate-500 block mt-1">
+                          Có <strong>{assignableWarehouseEquips.length}</strong> thiết bị trong danh mục này
+                        </span>
+                      )}
+                    </div>
+
                     <div className="form-group-admin">
                       <label>Chọn thiết bị kho (*):</label>
                       <select
@@ -370,14 +429,54 @@ export default function AdminEquipmentsModal({
                         required
                       >
                         <option value="">-- Chọn thiết bị trong kho --</option>
-                        {warehouseEquipments.map((w) => {
-                          const isMaint = isUnderMaintenance(w.status);
-                          return (
-                            <option key={w.id} value={w.id} disabled={isMaint}>
-                              {w.code ? `[${w.code}] ` : ""}{w.name} — {isMaint ? "[ĐANG BẢO TRÌ - KHÔNG THỂ PHÂN BỔ]" : `Còn trong kho: ${w.availableQuantity ?? 0}/${w.totalQuantity ?? 0} chiếc`}
-                            </option>
-                          );
-                        })}
+                        {assignCategoryFilter === "ALL" ? (
+                          <>
+                            {categories.map((c) => {
+                              const inCat = warehouseEquipments.filter((w) => w.equipmentCategoryId === c.id);
+                              if (inCat.length === 0) return null;
+                              return (
+                                <optgroup key={c.id} label={`📁 ${c.name} (${inCat.length})`}>
+                                  {inCat.map((w) => {
+                                    const isMaint = isUnderMaintenance(w.status);
+                                    return (
+                                      <option key={w.id} value={w.id} disabled={isMaint}>
+                                        {w.code ? `[${w.code}] ` : ""}{w.name} — {isMaint ? "[ĐANG BẢO TRÌ]" : `Còn: ${w.availableQuantity ?? 0}/${w.totalQuantity ?? 0} chiếc`}
+                                      </option>
+                                    );
+                                  })}
+                                </optgroup>
+                              );
+                            })}
+                            {(() => {
+                              const uncategorized = warehouseEquipments.filter(
+                                (w) => !categories.some((c) => c.id === w.equipmentCategoryId)
+                              );
+                              if (uncategorized.length === 0) return null;
+                              return (
+                                <optgroup label="Khác / Chưa phân loại">
+                                  {uncategorized.map((w) => {
+                                    const isMaint = isUnderMaintenance(w.status);
+                                    return (
+                                      <option key={w.id} value={w.id} disabled={isMaint}>
+                                        {w.code ? `[${w.code}] ` : ""}{w.name} — {isMaint ? "[ĐANG BẢO TRÌ]" : `Còn: ${w.availableQuantity ?? 0}/${w.totalQuantity ?? 0} chiếc`}
+                                      </option>
+                                    );
+                                  })}
+                                </optgroup>
+                              );
+                            })()}
+                          </>
+                        ) : (
+                          assignableWarehouseEquips.map((w) => {
+                            const isMaint = isUnderMaintenance(w.status);
+                            const catName = categories.find((c) => c.id === w.equipmentCategoryId)?.name;
+                            return (
+                              <option key={w.id} value={w.id} disabled={isMaint}>
+                                {w.code ? `[${w.code}] ` : ""}{w.name} {catName ? `(${catName}) ` : ""}— {isMaint ? "[ĐANG BẢO TRÌ - KHÔNG THỂ PHÂN BỔ]" : `Còn trong kho: ${w.availableQuantity ?? 0}/${w.totalQuantity ?? 0} chiếc`}
+                              </option>
+                            );
+                          })
+                        )}
                       </select>
                       {selectedEquipId && (() => {
                         const targetEq = warehouseEquipments.find((w) => w.id === Number(selectedEquipId));
@@ -637,64 +736,147 @@ export default function AdminEquipmentsModal({
 
                 {/* Warehouse list */}
                 <div className="warehouse-right-card">
-                  <h4 className="warehouse-card-title">
-                    Danh mục thiết bị hiện có trong kho ({warehouseEquipments.length})
-                  </h4>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+                    <h4 className="warehouse-card-title m-0">
+                      Danh mục thiết bị hiện có trong kho ({filteredWarehouseEquipments.length}/{warehouseEquipments.length})
+                    </h4>
+                  </div>
+
+                  {/* Filter and search bar */}
+                  <div className="warehouse-filter-bar">
+                    <div className="flex-1 min-w-[170px]">
+                      <select
+                        className="admin-input text-xs"
+                        value={warehouseCatFilter}
+                        onChange={(e) => setWarehouseCatFilter(e.target.value === "ALL" ? "ALL" : Number(e.target.value))}
+                        title="Lọc thiết bị theo danh mục"
+                      >
+                        <option value="ALL">-- Tất cả danh mục ({warehouseEquipments.length}) --</option>
+                        {categories.map((c) => {
+                          const count = warehouseEquipments.filter((w) => w.equipmentCategoryId === c.id).length;
+                          return (
+                            <option key={c.id} value={c.id}>
+                              {c.name} ({count})
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </div>
+                    <div className="flex-1 min-w-[180px] relative">
+                      <input
+                        type="text"
+                        className="admin-input text-xs"
+                        style={{ paddingLeft: "28px" }}
+                        placeholder="Tìm theo mã hoặc tên thiết bị..."
+                        value={warehouseSearchTerm}
+                        onChange={(e) => setWarehouseSearchTerm(e.target.value)}
+                      />
+                      <span
+                        className="text-slate-400 pointer-events-none"
+                        style={{ position: "absolute", left: "9px", top: "50%", transform: "translateY(-50%)" }}
+                      >
+                        <SearchIcon size={14} />
+                      </span>
+                    </div>
+                    {(warehouseCatFilter !== "ALL" || warehouseSearchTerm.trim()) && (
+                      <button
+                        type="button"
+                        className="btn-cancel btn-xs whitespace-nowrap"
+                        style={{ padding: "6px 10px", fontSize: "12px" }}
+                        onClick={() => {
+                          setWarehouseCatFilter("ALL");
+                          setWarehouseSearchTerm("");
+                        }}
+                      >
+                        Đặt lại
+                      </button>
+                    )}
+                  </div>
+
                   <div className="admin-table-responsive max-h-400">
                     <table className="admin-data-table">
                       <thead>
                         <tr>
-                          <th style={{ width: "110px", whiteSpace: "nowrap" }}>Mã</th>
+                          <th style={{ width: "95px", whiteSpace: "nowrap" }}>Mã</th>
                           <th>Tên thiết bị</th>
-                          <th style={{ width: "85px", textAlign: "center", whiteSpace: "nowrap" }}>Tổng SL</th>
-                          <th style={{ width: "85px", textAlign: "center", whiteSpace: "nowrap" }}>Đã cấp</th>
-                          <th style={{ width: "135px", textAlign: "center", whiteSpace: "nowrap" }}>Còn kho</th>
-                          <th style={{ width: "150px", textAlign: "center", whiteSpace: "nowrap" }}>Trạng thái</th>
+                          <th style={{ width: "125px", whiteSpace: "nowrap" }}>Danh mục</th>
+                          <th style={{ width: "75px", textAlign: "center", whiteSpace: "nowrap" }}>Tổng SL</th>
+                          <th style={{ width: "75px", textAlign: "center", whiteSpace: "nowrap" }}>Đã cấp</th>
+                          <th style={{ width: "120px", textAlign: "center", whiteSpace: "nowrap" }}>Còn kho</th>
+                          <th style={{ width: "135px", textAlign: "center", whiteSpace: "nowrap" }}>Trạng thái</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {warehouseEquipments.map((w) => (
-                          <tr key={w.id}>
-                            <td>
-                              <span className="code-tag">{w.code || `#${w.id}`}</span>
-                            </td>
-                            <td className="font-semibold">{w.name}</td>
-                            <td style={{ textAlign: "center" }}>
-                              <span className="font-bold">{w.totalQuantity ?? 0}</span>
-                            </td>
-                            <td style={{ textAlign: "center" }}>
-                              <span className="badge-count-pill">{w.allocatedQuantity ?? 0}</span>
-                            </td>
-                            <td style={{ textAlign: "center" }}>
-                              <span
-                                className={`admin-status-pill flex items-center justify-center gap-1 ${
-                                  (w.availableQuantity ?? 0) > 0 ? "pill-approved" : "pill-rejected"
-                                }`}
-                              >
-                                {(w.availableQuantity ?? 0) > 0 ? (
-                                  <CheckIcon size={12} />
-                                ) : (
-                                  <BanIcon size={12} />
+                        {filteredWarehouseEquipments.length === 0 ? (
+                          <tr>
+                            <td colSpan={7} className="text-center py-6 text-slate-500">
+                              <div className="flex flex-col items-center justify-center gap-2 py-4">
+                                <AlertTriangleIcon size={24} className="text-amber-500" />
+                                <span className="font-medium text-sm">Không tìm thấy thiết bị nào phù hợp bộ lọc.</span>
+                                {(warehouseCatFilter !== "ALL" || warehouseSearchTerm.trim()) && (
+                                  <button
+                                    type="button"
+                                    className="text-xs text-sky-600 hover:underline mt-1 cursor-pointer font-medium"
+                                    onClick={() => {
+                                      setWarehouseCatFilter("ALL");
+                                      setWarehouseSearchTerm("");
+                                    }}
+                                  >
+                                    Xóa bộ lọc để xem tất cả ({warehouseEquipments.length} thiết bị)
+                                  </button>
                                 )}
-                                <span>{w.availableQuantity ?? 0} chiếc</span>
-                              </span>
-                            </td>
-                            <td style={{ textAlign: "center" }}>
-                              <span
-                                className={`admin-status-pill flex items-center justify-center gap-1 ${
-                                  isUnderMaintenance(w.status) ? "pill-maintenance" : "pill-approved"
-                                }`}
-                              >
-                                {isUnderMaintenance(w.status) ? (
-                                  <WrenchIcon size={12} />
-                                ) : (
-                                  <CheckIcon size={12} />
-                                )}
-                                <span>{formatEquipStatus(w.status)}</span>
-                              </span>
+                              </div>
                             </td>
                           </tr>
-                        ))}
+                        ) : (
+                          filteredWarehouseEquipments.map((w) => (
+                            <tr key={w.id}>
+                              <td>
+                                <span className="code-tag">{w.code || `#${w.id}`}</span>
+                              </td>
+                              <td className="font-semibold">{w.name}</td>
+                              <td>
+                                <span className="badge-room-type text-xs">
+                                  {categories.find((c) => c.id === w.equipmentCategoryId)?.name || "Chưa phân loại"}
+                                </span>
+                              </td>
+                              <td style={{ textAlign: "center" }}>
+                                <span className="font-bold">{w.totalQuantity ?? 0}</span>
+                              </td>
+                              <td style={{ textAlign: "center" }}>
+                                <span className="badge-count-pill">{w.allocatedQuantity ?? 0}</span>
+                              </td>
+                              <td style={{ textAlign: "center" }}>
+                                <span
+                                  className={`admin-status-pill flex items-center justify-center gap-1 ${
+                                    (w.availableQuantity ?? 0) > 0 ? "pill-approved" : "pill-rejected"
+                                  }`}
+                                >
+                                  {(w.availableQuantity ?? 0) > 0 ? (
+                                    <CheckIcon size={12} />
+                                  ) : (
+                                    <BanIcon size={12} />
+                                  )}
+                                  <span>{w.availableQuantity ?? 0} chiếc</span>
+                                </span>
+                              </td>
+                              <td style={{ textAlign: "center" }}>
+                                <span
+                                  className={`admin-status-pill flex items-center justify-center gap-1 ${
+                                    isUnderMaintenance(w.status) ? "pill-maintenance" : "pill-approved"
+                                  }`}
+                                >
+                                  {isUnderMaintenance(w.status) ? (
+                                    <WrenchIcon size={12} />
+                                  ) : (
+                                    <CheckIcon size={12} />
+                                  )}
+                                  <span>{formatEquipStatus(w.status)}</span>
+                                </span>
+                              </td>
+                            </tr>
+                          ))
+                        )}
                       </tbody>
                     </table>
                   </div>

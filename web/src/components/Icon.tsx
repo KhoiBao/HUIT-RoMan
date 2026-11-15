@@ -63,6 +63,16 @@ export function LockIcon({ size = 18, className, style }: IconProps) {
   );
 }
 
+export function UnlockIcon({ size = 18, className, style }: IconProps) {
+  return (
+    <svg {...base(size, className, style)}>
+      <rect x="5" y="10.5" width="14" height="9.5" rx="2" />
+      <path d="M8 10.5V7.5a4 4 0 0 1 7.5-2" />
+      <circle cx="12" cy="15.2" r="1.2" />
+    </svg>
+  );
+}
+
 export function KeyIcon({ size = 16, className, style }: IconProps) {
   return (
     <svg {...base(size, className, style)}>

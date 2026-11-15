@@ -208,7 +208,24 @@ namespace HUIT_RoMan.Application.Modules.Identity.Services
 
             if (request.PhoneNumber != null)
                 u.PhoneNumber = normalizedPhone;
-            u.Status = request.Status ?? u.Status;
+            if (request.Status != null)
+            {
+                u.Status = request.Status;
+                if (string.Equals(request.Status, "Hoạt động", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(request.Status, "Active", StringComparison.OrdinalIgnoreCase))
+                {
+                    u.LockoutEnabled = false;
+                    u.LockoutEnd = null;
+                }
+                else if (string.Equals(request.Status, "Đình chỉ", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(request.Status, "Không hoạt động", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(request.Status, "Suspended", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(request.Status, "Inactive", StringComparison.OrdinalIgnoreCase))
+                {
+                    u.LockoutEnabled = true;
+                    u.LockoutEnd = DateTimeOffset.MaxValue;
+                }
+            }
             if (request.DepartmentId.HasValue)
                 u.DepartmentId = request.DepartmentId;
 
@@ -342,12 +359,17 @@ namespace HUIT_RoMan.Application.Modules.Identity.Services
 
             u.Status = status;
 
-            // Khoá đăng nhập nếu Inactive / Suspended
-            u.LockoutEnabled = status != "Hoạt động";
-            if (status != "Hoạt động")
-                await _userManager.SetLockoutEndDateAsync(u, DateTimeOffset.MaxValue);
+            // Khoá/Mở khoá đăng nhập đồng bộ cả Status, LockoutEnabled và LockoutEnd trực tiếp
+            if (status == "Hoạt động")
+            {
+                u.LockoutEnabled = false;
+                u.LockoutEnd = null;
+            }
             else
-                await _userManager.SetLockoutEndDateAsync(u, null);
+            {
+                u.LockoutEnabled = true;
+                u.LockoutEnd = DateTimeOffset.MaxValue;
+            }
 
             var result = await _userManager.UpdateAsync(u);
             if (!result.Succeeded)

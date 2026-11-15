@@ -51,15 +51,25 @@ namespace HUIT_RoMan.Application.Modules.Identity.Services
             }
 
             // Kiểm tra sau khi xác thực mật khẩu để không lộ trạng thái tài khoản cho người lạ.
-            if (!string.Equals(user.Status, "Hoạt động", StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(user.Status, "Active", StringComparison.OrdinalIgnoreCase))
+            var isActive = string.Equals(user.Status, "Hoạt động", StringComparison.OrdinalIgnoreCase) ||
+                           string.Equals(user.Status, "Active", StringComparison.OrdinalIgnoreCase);
+
+            if (!isActive)
             {
                 throw new Exception("Tài khoản đã bị khóa hoặc ngưng hoạt động. Vui lòng liên hệ Thư viện HUIT.");
             }
 
+            // Nếu tài khoản đã ở trạng thái Hoạt động, nhưng còn cờ LockoutEnd tồn đọng thì tự động dọn dẹp
             if (user.LockoutEnd.HasValue && user.LockoutEnd.Value > DateTimeOffset.UtcNow)
             {
-                throw new Exception("Tài khoản đã bị khóa. Vui lòng liên hệ Thư viện HUIT.");
+                if (user.LockoutEnabled)
+                {
+                    throw new Exception("Tài khoản đã bị khóa. Vui lòng liên hệ Thư viện HUIT.");
+                }
+
+                user.LockoutEnd = null;
+                user.LockoutEnabled = false;
+                await _userManager.UpdateAsync(user);
             }
 
             var roles = await _userManager.GetRolesAsync(user);

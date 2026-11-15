@@ -241,6 +241,8 @@ HUIT-RoMan/
 │
 ├── .env.example                # File mẫu biến môi trường
 ├── docker-compose.yml          # Cấu hình chạy toàn bộ hệ thống bằng Docker
+├── run-all.bat                 # Script 1-click khởi động toàn bộ hệ thống & mở trình duyệt
+├── run-docker.bat              # Script giao diện menu quản lý & khởi chạy Docker
 ├── setup.bat                   # Script cài đặt môi trường ban đầu
 ├── update-db.bat               # Script cập nhật Database Migration & Seed dữ liệu
 ├── reset-db.bat                # Script làm mới Database về trạng thái mẫu ban đầu
@@ -253,22 +255,32 @@ HUIT-RoMan/
 
 ## 7. Hướng dẫn cài đặt & Khởi chạy
 
-### Cách 1: Chạy toàn bộ bằng Docker (Khuyên dùng — 1 lệnh duy nhất)
+### Cách 1: Quản lý & Khởi chạy tự động bằng Docker (Khuyên dùng)
 
-Yêu cầu máy đã cài **Docker Desktop**. Tại thư mục gốc:
+Chỉ cần nhấp đúp hoặc chạy script tiện ích:
 
+```bat
+run-docker.bat
+```
+
+Script cung cấp menu trực quan:
+- **[1] Khởi động TOÀN BỘ hệ thống** (`PostgreSQL` + `MinIO` + `Backend API` + `Web Frontend`)
+- **[2] Chỉ khởi động Dịch vụ Phụ trợ** (`PostgreSQL` + `MinIO`) để tiện phát triển cục bộ qua `run-backend.bat` và `run-web.bat`.
+- **[3] - [7]** Xem trạng thái, xem logs thời gian thực, tạm dừng, tắt gỡ hoặc reset toàn bộ dữ liệu.
+- **[8]** Tự động kiểm tra và cài đặt **Docker Desktop** qua `winget` nếu máy chưa có.
+
+Hoặc gõ lệnh trực tiếp:
 ```powershell
-# 1. Sao chép biến môi trường
-Copy-Item .env.example .env
-
-# 2. Khởi chạy toàn bộ hệ thống (PostgreSQL + API + Web)
+# Khởi chạy toàn bộ hệ thống
 docker compose up --build -d
 ```
 
 Hệ thống tự động tạo cơ sở dữ liệu, chạy migration và seed sẵn dữ liệu mẫu.
 - **Web Portal:** <http://localhost:5173>
-- **Swagger API Documentation:** <http://localhost:5056/swagger>
-- **API Health Check:** <http://localhost:5056/api/health>
+- **Backend API:** <http://localhost:5056>
+- **Swagger Documentation:** <http://localhost:5056/swagger>
+- **MinIO Dashboard Console:** <http://localhost:9001>
+- **MinIO S3 API Endpoint:** <http://localhost:9000>
 
 ---
 

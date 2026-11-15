@@ -165,22 +165,29 @@ export default function AdminDashboardPage() {
     return () => clearInterval(interval);
   }, []);
 
-  // Fetch pending bookings count for tab badge
-  useEffect(() => {
-    const fetchPending = async () => {
-      try {
-        const res = await api.get("/api/Bookings");
-        const list = res.data?.data || res.data || [];
-        const count = list.filter((b: any) => b.status === "Chờ duyệt").length;
+  // System bookings state for instant real-time room conflict checking
+  const [systemBookings, setSystemBookings] = useState<any[]>([]);
+
+  // Fetch pending bookings count and system bookings for slot conflict checking
+  const fetchPending = useCallback(async () => {
+    try {
+      const res = await api.get("/api/Bookings");
+      const list = res.data?.data || res.data?.Data || res.data || [];
+      if (Array.isArray(list)) {
+        setSystemBookings(list);
+        const count = list.filter((b: any) => (b.status ?? b.Status) === "Chờ duyệt").length;
         setPendingCount(count);
-      } catch {
-        // ignore
       }
-    };
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
     fetchPending();
     const poll = setInterval(fetchPending, 15000);
     return () => clearInterval(poll);
-  }, []);
+  }, [fetchPending]);
 
   // Toast notification state
   const [toastMsg, setToastMsg] = useState<{
@@ -403,7 +410,15 @@ export default function AdminDashboardPage() {
       }
 
       const availableList = await fetchAvailableRoomsApi(params);
-      const idSet = new Set<number>(availableList.map((r) => r.roomId));
+      const idSet = new Set<number>();
+      if (Array.isArray(availableList)) {
+        for (const item of availableList) {
+          const id = (item as any).roomId ?? (item as any).RoomId ?? (item as any).id ?? (item as any).Id;
+          if (id != null) {
+            idSet.add(Number(id));
+          }
+        }
+      }
       setAvailableRoomIds(idSet);
     } catch (err) {
       console.warn("Could not fetch available rooms for slot:", err);
@@ -462,7 +477,91 @@ export default function AdminDashboardPage() {
         }
       }
 
-      // 2. Ẩn phòng đã có lịch đặt trùng trong khung giờ đã chọn
+      // 2. Ẩn phòng đã có lịch đặt trùng trong khung giờ / tiết đã chọn từ danh sách đơn hệ thống (kiểm tra tức thời 0ms)
+      if (systemBookings && systemBookings.length > 0) {
+        let hasConflict = false;
+        if (manualBookingMode === "period") {
+          if (startPeriodId && endPeriodId && manualForm.bookingDate) {
+            for (const b of systemBookings) {
+              const bStat = (b.status ?? b.Status ?? "").toString();
+              if (bStat === "Từ chối" || bStat === "Đã hủy") continue;
+              const details = b.details ?? b.Details ?? [];
+              if (!Array.isArray(details)) continue;
+              for (const d of details) {
+                const dRoomId = Number(d.roomId ?? d.RoomId);
+                if (dRoomId !== r.id) continue;
+                const dStat = (d.status ?? d.Status ?? "").toString();
+                if (dStat === "Từ chối" || dStat === "Đã hủy") continue;
+
+                const dStartAt = d.startAt ?? d.StartAt;
+                const dEndAt = d.endAt ?? d.EndAt;
+                const dDate = dStartAt ? new Date(dStartAt).toLocaleDateString("en-CA") : "";
+                if (dDate === manualForm.bookingDate) {
+                  const dStartP = d.startPeriodId ?? d.StartPeriodId;
+                  const dEndP = d.endPeriodId ?? d.EndPeriodId;
+                  if (dStartP != null && dEndP != null) {
+                    if (Number(dStartP) <= Number(endPeriodId) && Number(dEndP) >= Number(startPeriodId)) {
+                      hasConflict = true;
+                      break;
+                    }
+                  } else if (dStartAt && dEndAt) {
+                    const sPeriod = periods.find((p) => p.id === startPeriodId);
+                    const ePeriod = periods.find((p) => p.id === endPeriodId);
+                    if (sPeriod && ePeriod) {
+                      const curStart = new Date(`${manualForm.bookingDate}T${sPeriod.startTime}`).getTime();
+                      const curEnd = new Date(`${manualForm.bookingDate}T${ePeriod.endTime}`).getTime();
+                      const dStart = new Date(dStartAt).getTime();
+                      const dEnd = new Date(dEndAt).getTime();
+                      if (dStart < curEnd && dEnd > curStart) {
+                        hasConflict = true;
+                        break;
+                      }
+                    }
+                  }
+                }
+              }
+              if (hasConflict) break;
+            }
+          }
+        } else {
+          // Chế độ theo giờ: so sánh khung giờ [curStart, curEnd] với các đơn đặt phòng
+          if (manualForm.startTime && manualForm.endTime && manualForm.bookingDate) {
+            const sTime = manualForm.startTime.length === 5 ? `${manualForm.startTime}:00` : manualForm.startTime;
+            const eTime = manualForm.endTime.length === 5 ? `${manualForm.endTime}:00` : manualForm.endTime;
+            const curStart = new Date(`${manualForm.bookingDate}T${sTime}`).getTime();
+            const curEnd = new Date(`${manualForm.bookingDate}T${eTime}`).getTime();
+
+            for (const b of systemBookings) {
+              const bStat = (b.status ?? b.Status ?? "").toString();
+              if (bStat === "Từ chối" || bStat === "Đã hủy") continue;
+              const details = b.details ?? b.Details ?? [];
+              if (!Array.isArray(details)) continue;
+              for (const d of details) {
+                const dRoomId = Number(d.roomId ?? d.RoomId);
+                if (dRoomId !== r.id) continue;
+                const dStat = (d.status ?? d.Status ?? "").toString();
+                if (dStat === "Từ chối" || dStat === "Đã hủy") continue;
+
+                const dStartAt = d.startAt ?? d.StartAt;
+                const dEndAt = d.endAt ?? d.EndAt;
+                if (!dStartAt || !dEndAt) continue;
+                const dStart = new Date(dStartAt).getTime();
+                const dEnd = new Date(dEndAt).getTime();
+                if (dStart < curEnd && dEnd > curStart) {
+                  hasConflict = true;
+                  break;
+                }
+              }
+              if (hasConflict) break;
+            }
+          }
+        }
+        if (hasConflict) {
+          return false;
+        }
+      }
+
+      // 3. Ẩn phòng theo kết quả backend API (nếu đã tải xong)
       if (availableRoomIds !== null) {
         if (!availableRoomIds.has(r.id)) return false;
       }
@@ -477,6 +576,13 @@ export default function AdminDashboardPage() {
     periodRoomTypeId,
     activePeriodGroup?.roomTypeId,
     availableRoomIds,
+    systemBookings,
+    manualForm.bookingDate,
+    manualForm.startTime,
+    manualForm.endTime,
+    startPeriodId,
+    endPeriodId,
+    periods,
   ]);
 
   // Tự động gán phòng hợp lệ đầu tiên khi danh sách phòng khả dụng thay đổi
@@ -542,11 +648,20 @@ export default function AdminDashboardPage() {
     }
     const found = systemUsers.find((u) => u.id === uid);
     if (found) {
+      let deptName = found.departmentName || "";
+      if (!deptName) {
+        const r = (found.role || (found as any).roleName || "").toLowerCase();
+        if (r.includes("student") || r.includes("sinh viên")) {
+          deptName = "Khoa CNTT";
+        } else if (r.includes("lecturer") || r.includes("giảng viên")) {
+          deptName = "Khoa CNTT";
+        }
+      }
       setManualForm((prev) => ({
         ...prev,
         borrowerName: found.fullName || "",
         studentId: found.cardCode || found.userName || "",
-        unit: found.departmentName || "",
+        unit: deptName,
         email: found.email || "",
         phone: found.phoneNumber || "",
       }));
@@ -602,6 +717,7 @@ export default function AdminDashboardPage() {
   }, [canBookByPeriod, canBookByTime, manualBookingMode]);
 
   const handleOpenManualModal = () => {
+    fetchPending();
     const freshSlot = getInitialManualSlot();
     setManualForm((prev) => ({
       ...prev,
@@ -619,6 +735,7 @@ export default function AdminDashboardPage() {
       setManualBookingMode(isDaoTao ? "period" : "time");
     }
     setShowManualModal(true);
+    fetchAvailableRoomsForSlot();
   };
 
   const handleCloseManualModal = () => {
@@ -631,10 +748,10 @@ export default function AdminDashboardPage() {
   // Submit manual booking to API and update system
   const handleManualBookingSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!manualForm.borrowerName || !manualForm.studentId) {
+    if (!selectedUserId || !manualForm.borrowerName || !manualForm.studentId) {
       await confirmAlert({
-        title: "Thiếu thông tin người mượn",
-        message: "Vui lòng điền họ tên và MSSV/Mã cán bộ của người đại diện mượn phòng.",
+        title: "Chưa chọn người đại diện",
+        message: "Vui lòng chọn người đại diện từ danh sách hệ thống (*). Họ tên, MSSV và đơn vị sẽ được tự động điền theo tài khoản.",
         type: "warning",
       });
       return;
@@ -741,7 +858,8 @@ export default function AdminDashboardPage() {
             : "Sử dụng phòng học nhóm / nghiên cứu"),
         guestCount: Number(manualForm.guestCount) || 1,
         note: `Đăng ký thủ công tại quầy cho ${manualForm.borrowerName} (${manualForm.studentId}${manualForm.unit ? ` - ${manualForm.unit}` : ""})`,
-        userId: selectedUserId ? Number(selectedUserId) : undefined,
+        userId: Number(selectedUserId),
+        cardCode: manualForm.studentId.trim(),
         autoApprove: true,
         details: [
           {
@@ -1388,14 +1506,17 @@ export default function AdminDashboardPage() {
                   <input
                     type="text"
                     required
-                    placeholder="VD: Nguyễn Văn A"
+                    readOnly
+                    placeholder="Tự động hiển thị khi chọn người đại diện ở trên..."
                     value={manualForm.borrowerName}
-                    onChange={(e) =>
-                      setManualForm({
-                        ...manualForm,
-                        borrowerName: e.target.value,
-                      })
-                    }
+                    style={{
+                      backgroundColor: "#f8fafc",
+                      color: manualForm.borrowerName ? "#0f172a" : "#94a3b8",
+                      cursor: "not-allowed",
+                      border: "1px solid #cbd5e1",
+                      fontWeight: manualForm.borrowerName ? 600 : "normal",
+                    }}
+                    title="Thông tin được tự động lấy từ tài khoản người đại diện đã chọn"
                   />
                 </div>
 
@@ -1404,14 +1525,17 @@ export default function AdminDashboardPage() {
                   <input
                     type="text"
                     required
-                    placeholder="VD: 2001230417"
+                    readOnly
+                    placeholder="Tự động hiển thị khi chọn người đại diện ở trên..."
                     value={manualForm.studentId}
-                    onChange={(e) =>
-                      setManualForm({
-                        ...manualForm,
-                        studentId: e.target.value,
-                      })
-                    }
+                    style={{
+                      backgroundColor: "#f8fafc",
+                      color: manualForm.studentId ? "#0f172a" : "#94a3b8",
+                      cursor: "not-allowed",
+                      border: "1px solid #cbd5e1",
+                      fontWeight: manualForm.studentId ? 600 : "normal",
+                    }}
+                    title="Thông tin được tự động lấy từ tài khoản người đại diện đã chọn"
                   />
                 </div>
 
@@ -1419,11 +1543,12 @@ export default function AdminDashboardPage() {
                   <label>Đơn vị / Chi đoàn / Khoa:</label>
                   <input
                     type="text"
-                    placeholder="Tự động theo tài khoản hoặc nhập..."
+                    placeholder="Tự động theo tài khoản (VD: Khoa CNTT)..."
                     value={manualForm.unit}
                     onChange={(e) =>
                       setManualForm({ ...manualForm, unit: e.target.value })
                     }
+                    title="Tự động điền theo tài khoản của người đại diện đã chọn (có thể tùy chỉnh nếu cần)"
                   />
                 </div>
 

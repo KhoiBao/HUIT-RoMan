@@ -17,6 +17,12 @@ namespace HUIT_RoMan.Application.Modules.Chat.DTOs
         public string Status { get; set; } = "Open"; // "Open" | "Closed"
         public string? LastMessageContent { get; set; }
         public DateTime? LastMessageTime { get; set; }
+        public int? AssignedStaffUserId { get; set; }
+        public string? AssignedStaffName { get; set; }
+        public string? AssignedStaffCardCode { get; set; }
+        public string? AssignedStaffRole { get; set; }
+        public string? AssignedStaffPosition { get; set; }
+        public string? AssignedStaffShiftName { get; set; }
         public int UnreadCount { get; set; }
         public List<ChatMessageDto> Messages { get; set; } = new();
     }
