@@ -39,11 +39,12 @@ services:
       SmtpSettings__SenderEmail: ${SMTP_SENDER_EMAIL:-}
       SmtpSettings__SenderName: ${SMTP_SENDER_NAME:-}
       SmtpSettings__EnableEmail: ${SMTP_ENABLE_EMAIL:-true}
-      StorageSettings__Endpoint: ${MINIO_ENDPOINT:-minio:9000}
+      StorageSettings__Endpoint: ${MINIO_ENDPOINT:-s3.us-east-005.backblazeb2.com}
       StorageSettings__AccessKey: ${MINIO_ROOT_USER:?MINIO_ROOT_USER chua duoc dat trong file .env}
       StorageSettings__SecretKey: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD chua duoc dat trong file .env}
-      StorageSettings__BucketName: ${MINIO_BUCKET_NAME:-violations}
-      StorageSettings__UseSsl: "false"
+      StorageSettings__BucketName: ${MINIO_BUCKET_NAME:-huitroman}
+      StorageSettings__UseSsl: ${MINIO_USE_SSL:-true}
+      StorageSettings__Region: ${MINIO_REGION:-us-east-005}
     ports:
       - "${API_PORT:-5056}:8080"
     depends_on:

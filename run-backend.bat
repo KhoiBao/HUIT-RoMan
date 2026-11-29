@@ -21,10 +21,13 @@ if defined SMTP_PASSWORD set "SmtpSettings__Password=%SMTP_PASSWORD%"
 if defined SMTP_SENDER_EMAIL set "SmtpSettings__SenderEmail=%SMTP_SENDER_EMAIL%"
 if defined SMTP_SENDER_NAME set "SmtpSettings__SenderName=%SMTP_SENDER_NAME%"
 if defined SMTP_ENABLE_EMAIL set "SmtpSettings__EnableEmail=%SMTP_ENABLE_EMAIL%"
-if not defined MINIO_ENDPOINT set "MINIO_ENDPOINT=localhost:9000"
+if not defined MINIO_ENDPOINT set "MINIO_ENDPOINT=s3.us-east-005.backblazeb2.com"
 set "StorageSettings__Endpoint=%MINIO_ENDPOINT%"
 if defined MINIO_ROOT_USER set "StorageSettings__AccessKey=%MINIO_ROOT_USER%"
 if defined MINIO_ROOT_PASSWORD set "StorageSettings__SecretKey=%MINIO_ROOT_PASSWORD%"
+if defined MINIO_BUCKET_NAME set "StorageSettings__BucketName=%MINIO_BUCKET_NAME%"
+if defined MINIO_USE_SSL set "StorageSettings__UseSsl=%MINIO_USE_SSL%"
+if defined MINIO_REGION set "StorageSettings__Region=%MINIO_REGION%"
 
 cd /d "%ROOT%backend" || exit /b 1
 

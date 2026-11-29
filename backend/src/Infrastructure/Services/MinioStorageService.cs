@@ -27,7 +27,8 @@ namespace HUIT_RoMan.Infrastructure.Services
             var accessKey = configuration["StorageSettings:AccessKey"] ?? configuration["Minio:AccessKey"];
             var secretKey = configuration["StorageSettings:SecretKey"] ?? configuration["Minio:SecretKey"];
             var useSsl = bool.TryParse(configuration["StorageSettings:UseSsl"] ?? configuration["Minio:UseSSL"], out var ssl) && ssl;
-            _defaultBucket = configuration["StorageSettings:BucketName"] ?? configuration["Minio:BucketName"] ?? "violations";
+            var region = configuration["StorageSettings:Region"] ?? configuration["Minio:Region"];
+            _defaultBucket = configuration["StorageSettings:BucketName"] ?? configuration["Minio:BucketName"] ?? "huitroman";
             _localStoragePath = Path.Combine(Directory.GetCurrentDirectory(), "Uploads", "storage");
 
             // Không còn fallback credential cứng trong source: thiếu AccessKey/SecretKey thì dùng Local Storage.
@@ -40,15 +41,48 @@ namespace HUIT_RoMan.Infrastructure.Services
 
             try
             {
-                // Khởi tạo MinIO Client chuẩn
-                _minioClient = new MinioClient()
+                // Chuẩn hóa endpoint: loại bỏ tiền tố giao thức http/https nếu có
+                if (endpoint.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                {
+                    endpoint = endpoint.Substring(8);
+                    useSsl = true;
+                }
+                else if (endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+                {
+                    endpoint = endpoint.Substring(7);
+                }
+                endpoint = endpoint.TrimEnd('/');
+
+                // Tự động nhận diện cấu hình nếu sử dụng Backblaze B2 S3 (s3.us-east-005.backblazeb2.com)
+                if (endpoint.Contains(".backblazeb2.com", StringComparison.OrdinalIgnoreCase))
+                {
+                    useSsl = true; // Backblaze B2 bắt buộc dùng SSL / HTTPS
+                    if (string.IsNullOrWhiteSpace(region))
+                    {
+                        var parts = endpoint.Split('.');
+                        if (parts.Length >= 4 && parts[0].Equals("s3", StringComparison.OrdinalIgnoreCase))
+                        {
+                            region = parts[1]; // ví dụ: us-east-005
+                        }
+                    }
+                }
+
+                // Khởi tạo MinIO Client chuẩn (tương thích hoàn toàn với AWS S3, Backblaze B2 và MinIO)
+                var clientBuilder = new MinioClient()
                     .WithEndpoint(endpoint)
                     .WithCredentials(accessKey, secretKey)
-                    .WithSSL(useSsl)
-                    .Build();
+                    .WithSSL(useSsl);
+
+                if (!string.IsNullOrWhiteSpace(region))
+                {
+                    clientBuilder = clientBuilder.WithRegion(region);
+                }
+
+                _minioClient = clientBuilder.Build();
 
                 _useLocalStorageFallback = false;
-                _logger.LogInformation("MinIO Storage Service đã khởi tạo thành công với Endpoint: {Endpoint}", endpoint);
+                _logger.LogInformation("MinIO/S3 Storage Service đã khởi tạo thành công với Endpoint: {Endpoint}, Bucket: {Bucket}, SSL: {SSL}, Region: {Region}",
+                    endpoint, _defaultBucket, useSsl, region ?? "none");
             }
             catch (Exception ex)
             {
@@ -79,7 +113,7 @@ namespace HUIT_RoMan.Infrastructure.Services
 
         public async Task<string> UploadFileAsync(Stream stream, string fileName, string contentType, string bucketName, string prefix)
         {
-            var targetBucket = string.IsNullOrWhiteSpace(bucketName) ? _defaultBucket : bucketName;
+            var targetBucket = string.IsNullOrWhiteSpace(bucketName) || bucketName.Equals("violations", StringComparison.OrdinalIgnoreCase) ? _defaultBucket : bucketName;
             var ext = Path.GetExtension(fileName);
             var safeName = Path.GetFileNameWithoutExtension(fileName).Replace(" ", "_");
             var uniqueKey = $"{prefix.TrimEnd('/')}/{DateTime.UtcNow:yyyyMMdd}/{Guid.NewGuid():N}_{safeName}{ext}";
@@ -131,7 +165,7 @@ namespace HUIT_RoMan.Infrastructure.Services
 
         public async Task<Stream?> DownloadFileAsync(string bucketName, string fileKey)
         {
-            var targetBucket = string.IsNullOrWhiteSpace(bucketName) ? _defaultBucket : bucketName;
+            var targetBucket = string.IsNullOrWhiteSpace(bucketName) || bucketName.Equals("violations", StringComparison.OrdinalIgnoreCase) ? _defaultBucket : bucketName;
 
             if (!_useLocalStorageFallback && _minioClient != null)
             {
@@ -165,7 +199,7 @@ namespace HUIT_RoMan.Infrastructure.Services
 
         public async Task<string> GetPreSignedUrlAsync(string bucketName, string fileKey, int expiryMinutes = 60)
         {
-            var targetBucket = string.IsNullOrWhiteSpace(bucketName) ? _defaultBucket : bucketName;
+            var targetBucket = string.IsNullOrWhiteSpace(bucketName) || bucketName.Equals("violations", StringComparison.OrdinalIgnoreCase) ? _defaultBucket : bucketName;
 
             if (!_useLocalStorageFallback && _minioClient != null)
             {
@@ -190,7 +224,7 @@ namespace HUIT_RoMan.Infrastructure.Services
 
         public async Task<bool> DeleteFileAsync(string bucketName, string fileKey)
         {
-            var targetBucket = string.IsNullOrWhiteSpace(bucketName) ? _defaultBucket : bucketName;
+            var targetBucket = string.IsNullOrWhiteSpace(bucketName) || bucketName.Equals("violations", StringComparison.OrdinalIgnoreCase) ? _defaultBucket : bucketName;
 
             if (!_useLocalStorageFallback && _minioClient != null)
             {

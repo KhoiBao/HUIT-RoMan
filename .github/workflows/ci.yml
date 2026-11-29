@@ -29,6 +29,9 @@ jobs:
         run: dotnet build HUIT-RoMan.sln --no-restore --nologo -v q
 
       - name: Validate EF model (gen migration SQL, không cần DB)
+        env:
+          JwtSettings__Secret: "ci_jwt_secret_validation_placeholder_key_32_chars"
+          ConnectionStrings__DefaultConnection: "Host=localhost;Port=5432;Database=LibraryDb;Username=postgres;Password=postgres"
         run: |
           dotnet tool install --global dotnet-ef --version 8.*
           dotnet ef migrations script --project src/Infrastructure --startup-project src/API --no-build --output /tmp/migrations.sql

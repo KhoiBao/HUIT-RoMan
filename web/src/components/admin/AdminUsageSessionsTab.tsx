@@ -244,7 +244,7 @@ export default function AdminUsageSessionsTab({ onNotify }: Props) {
   });
   const [isSubmittingCheckout, setIsSubmittingCheckout] = useState(false);
 
-  // Modal Check-in nhanh bằng mã
+  // Modal Nhận nhanh bằng mã
   const [showQuickCodeModal, setShowQuickCodeModal] = useState(false);
   const [quickCodeInput, setQuickCodeInput] = useState("");
   const [isSubmittingQuickCheckIn, setIsSubmittingQuickCheckIn] = useState(false);
@@ -386,7 +386,7 @@ export default function AdminUsageSessionsTab({ onNotify }: Props) {
     loadData();
   };
 
-  // Check-in nhanh một phiên
+  // Nhận nhanh một phiên
   const handleCheckIn = async (session: UsageSessionItem) => {
     const checkInCheck = getCheckInStatus(session);
     if (!checkInCheck.allowed) {
@@ -403,13 +403,13 @@ export default function AdminUsageSessionsTab({ onNotify }: Props) {
         bookingDetailId: session.bookingDetailId,
       });
       onNotify(
-        `Check-in thành công cho phòng ${session.roomCode} (${session.roomName})!`,
+        `Nhận thành công cho phòng ${session.roomCode} (${session.roomName})!`,
         "success"
       );
       loadData();
     } catch (err: any) {
       onNotify(
-        err.response?.data?.message || "Check-in không thành công.",
+        err.response?.data?.message || "Nhận không thành công.",
         "warning"
       );
     }
@@ -558,7 +558,7 @@ export default function AdminUsageSessionsTab({ onNotify }: Props) {
     }
   };
 
-  // Check-in nhanh bằng mã xác nhận
+  // Nhận nhanh bằng mã xác nhận
   const handleQuickCodeCheckIn = async (e: FormEvent) => {
     e.preventDefault();
     if (!quickCodeInput.trim()) {
@@ -571,7 +571,7 @@ export default function AdminUsageSessionsTab({ onNotify }: Props) {
         confirmationCode: quickCodeInput.trim(),
       });
       onNotify(
-        `Check-in thành công cho phòng ${res.roomCode}! Mã phiên: ${res.confirmationCode}`,
+        `Nhận thành công cho phòng ${res.roomCode}! Mã phiên: ${res.confirmationCode}`,
         "success"
       );
       setQuickCodeInput("");
@@ -699,7 +699,7 @@ export default function AdminUsageSessionsTab({ onNotify }: Props) {
           <div className="stat-info">
             <span className="stat-label">Chờ nhận phòng</span>
             <span className="stat-number">{summary.pendingCheckInCount}</span>
-            <span className="stat-sub">Yêu cầu đã duyệt chờ Check-in</span>
+            <span className="stat-sub">Yêu cầu đã duyệt chờ Nhận</span>
           </div>
         </div>
 
@@ -898,14 +898,14 @@ export default function AdminUsageSessionsTab({ onNotify }: Props) {
             </button>
           )}
 
-          {/* Quick Check-in by Code Button */}
+          {/* Quick Nhận by Code Button */}
           <button
             type="button"
             className="btn-quick-code-checkin"
             onClick={() => setShowQuickCodeModal(true)}
           >
             <ShieldCheckIcon size={16} />
-            <span>Check-in bằng mã</span>
+            <span>Nhận bằng mã</span>
           </button>
 
           {/* Refresh Button */}
@@ -947,8 +947,8 @@ export default function AdminUsageSessionsTab({ onNotify }: Props) {
                     <th className="cell-room">PHÒNG HỌC &amp; VỊ TRÍ</th>
                     <th className="cell-borrower">NGƯỜI CHỊU TRÁCH NHIỆM</th>
                     <th className="cell-schedule">LỊCH ĐĂNG KÝ</th>
-                    <th className="cell-checkin">CHECK-IN</th>
-                    <th className="cell-checkout">CHECK-OUT</th>
+                    <th className="cell-checkin">NHẬN PHÒNG</th>
+                    <th className="cell-checkout">TRẢ PHÒNG</th>
                     <th className="cell-status">TRẠNG THÁI</th>
                     <th className="cell-actions text-right">THAO TÁC</th>
                   </tr>
@@ -1018,7 +1018,7 @@ export default function AdminUsageSessionsTab({ onNotify }: Props) {
                           )}
                         </td>
 
-                        {/* Actual Check-In */}
+                        {/* Actual Nhận */}
                         <td className="cell-checkin">
                           {session.actualCheckIn ? (
                             <div className="actual-time-badge checkin-done">
@@ -1085,7 +1085,7 @@ export default function AdminUsageSessionsTab({ onNotify }: Props) {
                                   }
                                 >
                                   <ShieldCheckIcon size={14} />
-                                  <span>Check-in</span>
+                                  <span>Nhận</span>
                                 </button>
                               );
                             })()}
@@ -1151,13 +1151,12 @@ export default function AdminUsageSessionsTab({ onNotify }: Props) {
                                   <button
                                     type="button"
                                     role="menuitem"
-                                    className={`row-actions-menu-item ${
-                                      reminderCount >= 3
-                                        ? "danger"
-                                        : reminderCount > 0
-                                          ? "accent-amber"
-                                          : ""
-                                    }`}
+                                    className={`row-actions-menu-item ${reminderCount >= 3
+                                      ? "danger"
+                                      : reminderCount > 0
+                                        ? "accent-amber"
+                                        : ""
+                                      }`}
                                     onClick={() => {
                                       setRowMenu(null);
                                       openReminderModal(session);
@@ -1423,12 +1422,12 @@ export default function AdminUsageSessionsTab({ onNotify }: Props) {
         </div>
       )}
 
-      {/* ── Modal 2: Check-in nhanh bằng mã xác nhận ──────────────────────── */}
+      {/* ── Modal 2: Nhận nhanh bằng mã xác nhận ──────────────────────── */}
       {showQuickCodeModal && (
         <div className="admin-modal-overlay">
           <div className="admin-modal-box quick-checkin-modal">
             <div className="modal-header">
-              <h3 className="modal-title">Check-in nhận phòng bằng mã xác nhận</h3>
+              <h3 className="modal-title">Nhận nhận phòng bằng mã xác nhận</h3>
               <button
                 type="button"
                 className="modal-close-btn"
@@ -1478,7 +1477,7 @@ export default function AdminUsageSessionsTab({ onNotify }: Props) {
                   ) : (
                     <>
                       <ShieldCheckIcon size={16} />
-                      <span>Xác nhận Check-in ngay</span>
+                      <span>Xác nhận Nhận ngay</span>
                     </>
                   )}
                 </button>
@@ -1577,47 +1576,7 @@ export default function AdminUsageSessionsTab({ onNotify }: Props) {
                     <option value={3}>Mức 3 - Nghiêm trọng (Làm hỏng tài sản, tái phạm nhiều lần)</option>
                     <option value={4}>Mức 4 - Rất nghiêm trọng (Hủy hoại tài sản, vi phạm quy chế nặng)</option>
                   </select>
-                  {violationSeverity >= 3 ? (
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "6px",
-                        marginTop: "6px",
-                        fontSize: "12px",
-                        color: "#b45309",
-                        backgroundColor: "#fef3c7",
-                        padding: "5px 10px",
-                        borderRadius: "6px",
-                        fontWeight: 500,
-                      }}
-                    >
-                      <AlertTriangleIcon size={14} />
-                      <span>
-                        Mức độ nghiêm trọng (Mức {violationSeverity}): Tự động gán trạng thái <strong>'Đang xử lý'</strong>
-                      </span>
-                    </div>
-                  ) : (
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "6px",
-                        marginTop: "6px",
-                        fontSize: "12px",
-                        color: "#15803d",
-                        backgroundColor: "#dcfce7",
-                        padding: "5px 10px",
-                        borderRadius: "6px",
-                        fontWeight: 500,
-                      }}
-                    >
-                      <CheckCircleIcon size={14} />
-                      <span>
-                        Mức độ nhẹ / vừa (Mức {violationSeverity}): Tự động gán trạng thái <strong>'Đã xử lý'</strong>
-                      </span>
-                    </div>
-                  )}
+
                 </div>
 
                 <div className="form-field">
@@ -2434,7 +2393,7 @@ export default function AdminUsageSessionsTab({ onNotify }: Props) {
                             title={checkInStatus.allowed ? "Xác nhận nhận phòng" : checkInStatus.reason}
                           >
                             <ShieldCheckIcon size={14} />
-                            <span>Xác nhận Check-in</span>
+                            <span>Xác nhận Nhận</span>
                           </button>
                         </>
                       );

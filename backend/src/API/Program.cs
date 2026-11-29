@@ -13,18 +13,38 @@ using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Secrets bắt buộc phải được cung cấp qua biến môi trường (file .env) - không có fallback trong code.
+// Nhận diện công cụ Design-time của EF Core (dotnet-ef, sinh migrations SQL trong CI không cần cấu hình thật)
+var isEfDesignTime = EF.IsDesignTime
+    || AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name?.StartsWith("Microsoft.EntityFrameworkCore.Design") == true)
+    || Environment.GetCommandLineArgs().Any(a => a.Contains("ef", StringComparison.OrdinalIgnoreCase) || a.Contains("migrations", StringComparison.OrdinalIgnoreCase));
+
+// Secrets bắt buộc phải được cung cấp qua biến môi trường (file .env) khi chạy thực tế
 var jwtSecret = builder.Configuration["JwtSettings:Secret"];
 if (string.IsNullOrWhiteSpace(jwtSecret))
 {
-    throw new InvalidOperationException(
-        "Chưa cấu hình JwtSettings:Secret. Sao chép .env.example thành .env và khai báo JWT_SECRET (biến môi trường JwtSettings__Secret).");
+    if (isEfDesignTime)
+    {
+        jwtSecret = "design_time_jwt_secret_placeholder_key_at_least_32_characters_long";
+    }
+    else
+    {
+        throw new InvalidOperationException(
+            "Chưa cấu hình JwtSettings:Secret. Sao chép .env.example thành .env và khai báo JWT_SECRET (biến môi trường JwtSettings__Secret).");
+    }
 }
+
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
 if (string.IsNullOrWhiteSpace(connectionString))
 {
-    throw new InvalidOperationException(
-        "Chưa cấu hình ConnectionStrings:DefaultConnection. Sao chép .env.example thành .env và khai báo POSTGRES_* .");
+    if (isEfDesignTime)
+    {
+        connectionString = "Host=localhost;Port=5432;Database=LibraryDb;Username=postgres;Password=postgres";
+    }
+    else
+    {
+        throw new InvalidOperationException(
+            "Chưa cấu hình ConnectionStrings:DefaultConnection. Sao chép .env.example thành .env và khai báo POSTGRES_* .");
+    }
 }
 
 // nginx (container web) và tunnel đứng trước API: tin X-Forwarded-For để rate limiter phân hoạch đúng theo IP client.
