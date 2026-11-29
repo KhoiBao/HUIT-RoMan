@@ -10,8 +10,10 @@ if exist "%ROOT%.env" (
   echo [CANH BAO] Khong tim thay file .env o thu muc goc. Copy .env.example thanh .env roi dien gia tri.
 )
 
-if not defined DB_PORT set "DB_PORT=5433"
-set "ConnectionStrings__DefaultConnection=Host=localhost;Port=%DB_PORT%;Database=%POSTGRES_DB%;Username=%POSTGRES_USER%;Password=%POSTGRES_PASSWORD%"
+if not defined ConnectionStrings__DefaultConnection (
+  if not defined DB_PORT set "DB_PORT=5433"
+  set "ConnectionStrings__DefaultConnection=Host=localhost;Port=%DB_PORT%;Database=%POSTGRES_DB%;Username=%POSTGRES_USER%;Password=%POSTGRES_PASSWORD%"
+)
 set "JwtSettings__Secret=%JWT_SECRET%"
 set "JwtSettings__Issuer=HUIT-RoMan-API"
 set "JwtSettings__Audience=HUIT-RoMan-Client"
