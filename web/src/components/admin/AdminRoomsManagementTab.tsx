@@ -49,6 +49,78 @@ export interface RoomTypeOption {
   isBookingByPeriod: boolean;
 }
 
+function removeDiacritics(str: string): string {
+  if (!str) return "";
+  return str
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+export function getBuildingCode(building: string): string {
+  if (!building) return "";
+  const words = building
+    .trim()
+    .split(/[\s\-_\.]+/)
+    .filter(Boolean);
+  if (words.length === 0) return "";
+
+  // Bỏ tiền tố thừa: Tòa, Toà, Khu, Nhà
+  if (words.length > 1) {
+    const firstLower = removeDiacritics(words[0]).toLowerCase();
+    if (firstLower === "toa" || firstLower === "khu" || firstLower === "nha") {
+      words.shift();
+      if (words.length > 1 && removeDiacritics(words[0]).toLowerCase() === "nha") {
+        words.shift();
+      }
+    }
+  }
+
+  if (words.length === 0) return "";
+
+  // Nếu chỉ còn 1 từ (VD: "A", "B", "TV", "CNTT")
+  if (words.length === 1) {
+    const single = removeDiacritics(words[0]);
+    if (single.length <= 4 || /^[A-Z0-9]+$/.test(single)) {
+      return single.toUpperCase();
+    }
+  }
+
+  // Nhiều từ: Lấy chữ cái đầu tiên của mỗi từ và in hoa (VD: "Thư viện" -> "TV")
+  return words
+    .map((w) => {
+      const clean = removeDiacritics(w);
+      return clean.length > 0 ? clean[0].toUpperCase() : "";
+    })
+    .join("");
+}
+
+export function generateRoomCode(
+  customCode: string | undefined,
+  building: string,
+  floor: string,
+  roomNumber: string
+): string {
+  if (customCode && customCode.trim()) {
+    const trimmed = customCode.trim();
+    if (!trimmed.includes(" ") && !/thư|viện/i.test(trimmed)) {
+      return trimmed.toUpperCase();
+    }
+  }
+
+  const bCode = getBuildingCode(building);
+  const floorDigitsMatch = (floor || "").match(/\d+/);
+  const floorDigits = floorDigitsMatch ? floorDigitsMatch[0] : "";
+  const rNum = (roomNumber || "").trim();
+
+  if (floorDigits && rNum.startsWith(floorDigits)) {
+    return `${bCode}${rNum}`.toUpperCase();
+  }
+
+  return `${bCode}${floorDigits}${rNum}`.toUpperCase();
+}
+
 interface Props {
   onNotify: (msg: string, type?: "success" | "warning" | "info") => void;
   onSwitchTab?: (tab: string) => void;
@@ -243,10 +315,10 @@ export default function AdminRoomsManagementTab({ onNotify, onSwitchTab }: Props
     setEditingRoomId(null);
     setFormData({
       name: "",
-      roomCode: "",
+      roomCode: "A301",
       building: "A",
       floor: "Tầng 3",
-      roomNumber: "",
+      roomNumber: "01",
       capacity: 10,
       roomTypeId: roomTypes[0]?.id || 0,
       description: "",
@@ -258,9 +330,17 @@ export default function AdminRoomsManagementTab({ onNotify, onSwitchTab }: Props
   const openEditModal = (r: RoomItem) => {
     setModalMode("edit");
     setEditingRoomId(r.id);
+    let initialRoomCode = r.roomCode;
+    if (
+      !initialRoomCode ||
+      initialRoomCode.includes(" ") ||
+      /thư|viện/i.test(initialRoomCode)
+    ) {
+      initialRoomCode = generateRoomCode(undefined, r.building || "TV", r.floor || "", r.roomNumber || "");
+    }
     setFormData({
       name: r.name,
-      roomCode: r.roomCode,
+      roomCode: initialRoomCode,
       building: r.building || "A",
       floor: r.floor || "",
       roomNumber: r.roomNumber || "",
@@ -639,7 +719,11 @@ export default function AdminRoomsManagementTab({ onNotify, onSwitchTab }: Props
                     title={canManageRooms ? "Bấm vào dòng để chỉnh sửa thông tin phòng" : "Bấm vào dòng để xem thiết bị phòng"}
                   >
                     <td>
-                      <span className="room-code-badge-lg">{r.roomCode}</span>
+                      <span className="room-code-badge-lg">
+                        {!r.roomCode || r.roomCode.includes(" ") || /thư|viện/i.test(r.roomCode)
+                          ? generateRoomCode(undefined, r.building, r.floor, r.roomNumber)
+                          : r.roomCode}
+                      </span>
                     </td>
                     <td className="font-semibold text-highlight">{r.name}</td>
                     <td>
@@ -710,11 +794,10 @@ export default function AdminRoomsManagementTab({ onNotify, onSwitchTab }: Props
                               <button
                                 type="button"
                                 role="menuitem"
-                                className={`row-actions-menu-item ${
-                                  r.status === "Maintenance" || r.status === "Bảo trì"
+                                className={`row-actions-menu-item ${r.status === "Maintenance" || r.status === "Bảo trì"
                                     ? "accent-blue"
                                     : "accent-amber"
-                                }`}
+                                  }`}
                                 onClick={() => {
                                   setRowMenu(null);
                                   handleToggleStatus(r);
@@ -869,7 +952,7 @@ export default function AdminRoomsManagementTab({ onNotify, onSwitchTab }: Props
               <h3 className="modal-title">
                 {modalMode === "create"
                   ? "+ Thêm phòng thư viện / giảng đường mới"
-                  : `Chỉnh sửa phòng ${formData.roomCode}`}
+                  : `Chỉnh sửa phòng ${formData.roomCode || generateRoomCode(undefined, formData.building, formData.floor, formData.roomNumber)}`}
               </h3>
               <button
                 type="button"
@@ -884,11 +967,34 @@ export default function AdminRoomsManagementTab({ onNotify, onSwitchTab }: Props
               <div className="modal-body">
                 <div className="grid-2-col">
                   <div className="form-group-admin">
-                    <label>Mã phòng (*):</label>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
+                      <label style={{ margin: 0 }}>Mã phòng (*):</label>
+                      <button
+                        type="button"
+                        style={{
+                          background: "none",
+                          border: "none",
+                          cursor: "pointer",
+                          color: "#2563eb",
+                          fontSize: "0.75rem",
+                          fontWeight: 600,
+                          padding: 0,
+                        }}
+                        title="Tự động tính mã phòng theo Tòa nhà, Tầng lầu và Số phòng"
+                        onClick={() => {
+                          const autoCode = generateRoomCode(undefined, formData.building, formData.floor, formData.roomNumber);
+                          if (autoCode) {
+                            setFormData((prev) => ({ ...prev, roomCode: autoCode }));
+                          }
+                        }}
+                      >
+                        Tạo tự động ({generateRoomCode(undefined, formData.building, formData.floor, formData.roomNumber) || "Tự động"})
+                      </button>
+                    </div>
                     <input
                       type="text"
                       className="admin-input"
-                      placeholder="VD: A105, B302..."
+                      placeholder="VD: A105, TV302..."
                       value={formData.roomCode}
                       onChange={(e) =>
                         setFormData({ ...formData, roomCode: e.target.value })
@@ -958,11 +1064,21 @@ export default function AdminRoomsManagementTab({ onNotify, onSwitchTab }: Props
                     <input
                       type="text"
                       className="admin-input"
-                      placeholder="A, B, C, E..."
+                      placeholder="A, B, Thư Viện..."
                       value={formData.building}
-                      onChange={(e) =>
-                        setFormData({ ...formData, building: e.target.value })
-                      }
+                      onChange={(e) => {
+                        const newBuilding = e.target.value;
+                        setFormData((prev) => {
+                          const shouldAuto = modalMode === "create" || prev.roomCode.includes(" ") || /thư|viện/i.test(prev.roomCode);
+                          return {
+                            ...prev,
+                            building: newBuilding,
+                            roomCode: shouldAuto
+                              ? generateRoomCode(undefined, newBuilding, prev.floor, prev.roomNumber)
+                              : prev.roomCode,
+                          };
+                        });
+                      }}
                     />
                   </div>
 
@@ -973,9 +1089,19 @@ export default function AdminRoomsManagementTab({ onNotify, onSwitchTab }: Props
                       className="admin-input"
                       placeholder="Tầng 1, Tầng 3..."
                       value={formData.floor}
-                      onChange={(e) =>
-                        setFormData({ ...formData, floor: e.target.value })
-                      }
+                      onChange={(e) => {
+                        const newFloor = e.target.value;
+                        setFormData((prev) => {
+                          const shouldAuto = modalMode === "create" || prev.roomCode.includes(" ") || /thư|viện/i.test(prev.roomCode);
+                          return {
+                            ...prev,
+                            floor: newFloor,
+                            roomCode: shouldAuto
+                              ? generateRoomCode(undefined, prev.building, newFloor, prev.roomNumber)
+                              : prev.roomCode,
+                          };
+                        });
+                      }}
                     />
                   </div>
 
@@ -984,11 +1110,21 @@ export default function AdminRoomsManagementTab({ onNotify, onSwitchTab }: Props
                     <input
                       type="text"
                       className="admin-input"
-                      placeholder="101, 202..."
+                      placeholder="101, 202, 02..."
                       value={formData.roomNumber}
-                      onChange={(e) =>
-                        setFormData({ ...formData, roomNumber: e.target.value })
-                      }
+                      onChange={(e) => {
+                        const newRoomNumber = e.target.value;
+                        setFormData((prev) => {
+                          const shouldAuto = modalMode === "create" || prev.roomCode.includes(" ") || /thư|viện/i.test(prev.roomCode);
+                          return {
+                            ...prev,
+                            roomNumber: newRoomNumber,
+                            roomCode: shouldAuto
+                              ? generateRoomCode(undefined, prev.building, prev.floor, newRoomNumber)
+                              : prev.roomCode,
+                          };
+                        });
+                      }}
                     />
                   </div>
                 </div>

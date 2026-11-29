@@ -85,6 +85,9 @@ namespace HUIT_RoMan.Application.Modules.Room.DTOs
         [MaxLength(255, ErrorMessage = "Tên phòng tối đa 255 ký tự.")]
         public string Name { get; set; }
 
+        [MaxLength(50, ErrorMessage = "Mã phòng tối đa 50 ký tự.")]
+        public string? RoomCode { get; set; }
+
         [Required(ErrorMessage = "Mã tòa là bắt buộc.")]
         [MaxLength(100, ErrorMessage = "Tòa tối đa 100 ký tự.")]
         public string Building { get; set; }
@@ -110,6 +113,9 @@ namespace HUIT_RoMan.Application.Modules.Room.DTOs
         [Required(ErrorMessage = "Tên phòng là bắt buộc.")]
         [MaxLength(255, ErrorMessage = "Tên phòng tối đa 255 ký tự.")]
         public string Name { get; set; }
+
+        [MaxLength(50, ErrorMessage = "Mã phòng tối đa 50 ký tự.")]
+        public string? RoomCode { get; set; }
 
         [Required(ErrorMessage = "Mã tòa là bắt buộc.")]
         [MaxLength(100, ErrorMessage = "Tòa tối đa 100 ký tự.")]

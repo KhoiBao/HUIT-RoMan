@@ -484,6 +484,28 @@ namespace HUIT_RoMan.Application.Modules.Violation.Services
             DateTime? restrictionEndAt = null;
             int restrictDays = request.RestrictDays;
 
+            // Đồng bộ & chuẩn hóa số ngày cấm:
+            // Nếu hình phạt ghi rõ số ngày cấm (VD: "Cấm mượn phòng 30 ngày"),
+            // hoặc vi phạm Mức 4 (rất nghiêm trọng) nhưng client gửi restrictDays lệch (hoặc 14 ngày do frontend cũ),
+            // ưu tiên số ngày được nêu rõ trong hình thức phạt hoặc quy định của mức phạt.
+            var penaltyText = record.PenaltyApplied ?? "";
+            var matchDays = System.Text.RegularExpressions.Regex.Match(penaltyText, @"(?:cấm|khóa|khoá)?.*?(\d+)\s*ngày", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            if (matchDays.Success && int.TryParse(matchDays.Groups[1].Value, out var parsedDays) && parsedDays > 0)
+            {
+                if (restrictDays != parsedDays && (restrictDays == 0 || restrictDays == 14 || record.Severity >= 4))
+                {
+                    restrictDays = parsedDays;
+                }
+            }
+            else if (restrictDays == 0 && record.Severity >= 4)
+            {
+                restrictDays = 30;
+            }
+            else if (restrictDays == 0 && record.Severity == 3)
+            {
+                restrictDays = 14;
+            }
+
             if (restrictDays > 0)
             {
                 var startDate = DateTime.UtcNow;

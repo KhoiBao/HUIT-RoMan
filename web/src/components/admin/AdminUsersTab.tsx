@@ -976,9 +976,7 @@ export default function AdminUsersTab({ onNotify }: Props) {
                       {departments.map((d) => (
                         <option key={d.id} value={d.id}>
                           {d.name}{" "}
-                          {d.type
-                            ? `(${d.type === "Faculty" ? "Khoa đào tạo" : d.type})`
-                            : ""}
+
                         </option>
                       ))}
                     </select>

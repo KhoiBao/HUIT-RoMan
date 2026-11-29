@@ -153,6 +153,9 @@ namespace HUIT_RoMan.Infrastructure.Persistence
 
             // 10. Khởi tạo dữ liệu mẫu Báo cáo sự cố & Lịch sử bảo trì (IncidentReports)
             await EnsureIncidentReportsAsync(dbContext);
+
+            // 11. Chuẩn hóa thời hạn các lệnh cấm mượn phòng (nếu biên bản ghi 30 ngày nhưng bị lệch 14 ngày)
+            await EnsureUserRestrictionConsistencyAsync(dbContext);
         }
 
         /// <summary>
@@ -594,6 +597,14 @@ namespace HUIT_RoMan.Infrastructure.Persistence
 
                 if (existing == null)
                 {
+                    // Kiểm tra xem có phòng nào cùng Tên hoặc cùng Vị trí mà trước đó bị đổi mã phòng (VD: "Thư Viện302")
+                    existing = await dbContext.Rooms
+                        .IgnoreQueryFilters()
+                        .FirstOrDefaultAsync(x => !x.IsDeleted && (x.Name == r.Name || (x.Building.ToLower().Contains("thư") && x.Floor == r.Floor && x.RoomNumber == r.RoomNumber)));
+                }
+
+                if (existing == null)
+                {
                     dbContext.Rooms.Add(new Room
                     {
                         Name = r.Name,
@@ -624,11 +635,68 @@ namespace HUIT_RoMan.Infrastructure.Persistence
                     existing.Status = RoomStatuses.Available;
                 existing.IsDeleted = false;
                 existing.UpdatedAt = DateTime.UtcNow;
+
+                // Xóa mềm các phòng trùng lặp khác (nếu có phòng cũ bị đổi mã trước đây)
+                var duplicates = await dbContext.Rooms
+                    .IgnoreQueryFilters()
+                    .Where(x => !x.IsDeleted && x.Id != existing.Id && (x.Name == r.Name || (x.RoomCode.StartsWith("TV") && x.RoomNumber == r.RoomNumber)))
+                    .ToListAsync();
+                foreach (var dup in duplicates)
+                {
+                    dup.IsDeleted = true;
+                    dup.UpdatedAt = DateTime.UtcNow;
+                }
             }
 
             // Phải lưu mã phòng mới trước khi dọn các mã demo cũ,
             // nếu không các phòng vừa tái sử dụng sẽ bị đánh dấu xóa nhầm.
             await dbContext.SaveChangesAsync();
+
+            // Chuẩn hóa mã phòng nếu trước đó bị lưu tên tòa nhà đầy đủ (VD: "Thư Viện302" -> "TV302")
+            var malformedRooms = await dbContext.Rooms
+                .IgnoreQueryFilters()
+                .Where(r => !r.IsDeleted && (r.RoomCode.Contains("Thư") || r.RoomCode.Contains(" ") || r.RoomCode.Contains("viện") || r.RoomCode.Contains("Viện")))
+                .ToListAsync();
+            foreach (var mr in malformedRooms)
+            {
+                var candidateCode = HUIT_RoMan.Application.Modules.Room.Services.RoomService.GenerateRoomCode(null, mr.Building, mr.Floor, mr.RoomNumber);
+                var isConflict = await dbContext.Rooms
+                    .IgnoreQueryFilters()
+                    .AnyAsync(r => r.RoomCode == candidateCode && r.Id != mr.Id && !r.IsDeleted);
+                if (isConflict)
+                {
+                    mr.IsDeleted = true;
+                    mr.UpdatedAt = DateTime.UtcNow;
+                }
+                else
+                {
+                    mr.RoomCode = candidateCode;
+                }
+            }
+            if (malformedRooms.Count > 0)
+            {
+                await dbContext.SaveChangesAsync();
+            }
+
+            // Dọn dẹp các đơn đặt phòng thủ công bị lỗi trùng lịch trước đây phát sinh thành đơn "Từ chối"
+            var phantomManualRejections = await dbContext.Bookings
+                .IgnoreQueryFilters()
+                .Where(b => !b.IsDeleted
+                    && b.Status == "Từ chối"
+                    && b.RejectionReason != null
+                    && b.RejectionReason.Contains("R01_TRUNG_LICH")
+                    && b.Note != null
+                    && b.Note.Contains("Đăng ký thủ công"))
+                .ToListAsync();
+            if (phantomManualRejections.Count > 0)
+            {
+                foreach (var pb in phantomManualRejections)
+                {
+                    pb.IsDeleted = true;
+                    pb.UpdatedAt = DateTime.UtcNow;
+                }
+                await dbContext.SaveChangesAsync();
+            }
 
             // Ẩn các phòng demo cũ không còn thuộc danh mục sử dụng.
             // Các mã A101–A511/B201–B511 được seed lại ở bước phòng học theo tiết.
@@ -944,6 +1012,43 @@ namespace HUIT_RoMan.Infrastructure.Persistence
 
             await dbContext.IncidentReports.AddRangeAsync(reports);
             await dbContext.SaveChangesAsync();
+        }
+
+        /// <summary>
+        /// Chuẩn hóa các lệnh cấm mượn phòng đang hoạt động:
+        /// Nếu lý do vi phạm ghi rõ 30 ngày (hoặc số ngày cụ thể) nhưng hạn EndAt thực tế bị gán nhầm 14 ngày,
+        /// tự động cập nhật EndAt = StartAt + số ngày quy định.
+        /// </summary>
+        private static async Task EnsureUserRestrictionConsistencyAsync(ApplicationDbContext dbContext)
+        {
+            var activeRestrictions = await dbContext.UserRestrictions
+                .Where(ur => ur.Status == "Hoạt động" && ur.EndAt != null)
+                .ToListAsync();
+
+            bool changed = false;
+            foreach (var ur in activeRestrictions)
+            {
+                if (!string.IsNullOrEmpty(ur.Reason))
+                {
+                    var match = System.Text.RegularExpressions.Regex.Match(ur.Reason, @"(\d+)\s*ngày", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                    if (match.Success && int.TryParse(match.Groups[1].Value, out var days) && days > 0)
+                    {
+                        var expectedEnd = ur.StartAt.AddDays(days);
+                        // Nếu lệch nhau quá 12 tiếng (ví dụ lý do ghi 30 ngày mà EndAt trước đó chỉ cộng 14 ngày)
+                        if (Math.Abs((ur.EndAt!.Value - expectedEnd).TotalHours) > 12)
+                        {
+                            ur.EndAt = expectedEnd;
+                            ur.UpdatedAt = DateTime.UtcNow;
+                            changed = true;
+                        }
+                    }
+                }
+            }
+
+            if (changed)
+            {
+                await dbContext.SaveChangesAsync();
+            }
         }
     }
 }

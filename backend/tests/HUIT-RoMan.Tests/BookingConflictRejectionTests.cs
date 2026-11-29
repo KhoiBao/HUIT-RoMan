@@ -106,6 +106,27 @@ namespace HUIT_RoMan.Tests
                 .AnyAsync(b => b.UserId == BookingTestSeed.StudentAId && b.Status == "Từ chối"));
         }
 
+        [Fact]
+        public async Task TrungLich_NhanSuDatThuCong_KhongPhatSinhDonTuChoi()
+        {
+            using var h = new BookingHarness();
+            h.CurrentUser.Role = "Employee";
+            h.CurrentUser.UserId = 999;
+            BookingTestSeed.MakeBooking(h.Db, ToUtc(NextWeekdayLocal(9)), status: "Đã duyệt");
+
+            var request = NewRequest();
+            request.AutoApprove = true;
+
+            var res = await h.BookingService.CreateBookingAsync(request);
+
+            Assert.False(res.Success);
+            Assert.Equal("R01_TRUNG_LICH", res.Code);
+
+            // Nhân sự đặt thủ công trùng lịch thì không được phát sinh bất kỳ đơn "Từ chối" nào trong CSDL
+            Assert.False(await h.Db.Bookings.AsNoTracking()
+                .AnyAsync(b => b.Status == "Từ chối"));
+        }
+
         // ── HELPERS ───────────────────────────────────────────────────
 
         private static CreateBookingDto NewRequest()

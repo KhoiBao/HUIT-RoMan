@@ -537,8 +537,17 @@ export default function AdminViolationsTab({
     const vt = violationTypes.find((t) => t.id === typeId);
     if (vt) {
       setFormSeverity(vt.severity);
-      setFormPenaltyApplied(vt.defaultPenalty || "Cảnh cáo");
-      if (vt.severity >= 3) {
+      const penalty = vt.defaultPenalty || "Cảnh cáo";
+      setFormPenaltyApplied(penalty);
+
+      const match = penalty.match(/(\d+)\s*ngày/i);
+      if (match) {
+        setFormRestrictDays(parseInt(match[1], 10));
+        setFormStatus(vt.severity >= 3 ? "Đang xử lý" : "Đã xử lý");
+      } else if (vt.severity >= 4) {
+        setFormRestrictDays(30);
+        setFormStatus("Đang xử lý");
+      } else if (vt.severity === 3) {
         setFormRestrictDays(14);
         setFormStatus("Đang xử lý");
       } else if (vt.severity === 2) {
@@ -2949,10 +2958,24 @@ export default function AdminViolationsTab({
                     onChange={(e) => {
                       const sev = Number(e.target.value);
                       setFormSeverity(sev);
-                      if (sev >= 3) {
+                      if (sev === 4) {
                         setFormStatus("Đang xử lý");
+                        setFormRestrictDays(30);
+                        if (!formPenaltyApplied || formPenaltyApplied === "Cảnh cáo") {
+                          setFormPenaltyApplied("Cấm mượn phòng 30 ngày & Trừ điểm rèn luyện");
+                        }
+                      } else if (sev === 3) {
+                        setFormStatus("Đang xử lý");
+                        setFormRestrictDays(14);
+                        if (!formPenaltyApplied || formPenaltyApplied === "Cảnh cáo") {
+                          setFormPenaltyApplied("Cấm mượn phòng 14 ngày & Bồi thường");
+                        }
+                      } else if (sev === 2) {
+                        setFormStatus("Đã xử lý");
+                        setFormRestrictDays(3);
                       } else {
                         setFormStatus("Đã xử lý");
+                        setFormRestrictDays(0);
                       }
                     }}
                     className="admin-input-text"
@@ -3074,7 +3097,17 @@ export default function AdminViolationsTab({
                     type="text"
                     placeholder="VD: Cảnh cáo, Bồi thường 350.000đ sửa micro..."
                     value={formPenaltyApplied}
-                    onChange={(e) => setFormPenaltyApplied(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setFormPenaltyApplied(val);
+                      const match = val.match(/(\d+)\s*ngày/i);
+                      if (match) {
+                        const days = parseInt(match[1], 10);
+                        if ([3, 7, 14, 30, 60, 90].includes(days)) {
+                          setFormRestrictDays(days);
+                        }
+                      }
+                    }}
                     className="admin-input-text"
                     required
                   />

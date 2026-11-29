@@ -1,6 +1,8 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
 using HUIT_RoMan.Application.Modules.Booking.Services;
 using HUIT_RoMan.Application.Modules.Room.DTOs;
 using HUIT_RoMan.Domain;
@@ -163,10 +165,18 @@ namespace HUIT_RoMan.Application.Modules.Room.Services
                 }
             }
 
+            var generatedRoomCode = GenerateRoomCode(request.RoomCode, request.Building, request.Floor, request.RoomNumber);
+            var duplicateRoom = await _roomRepo.FindAsync(x => x.RoomCode.ToUpper() == generatedRoomCode.ToUpper() && !x.IsDeleted);
+            if (duplicateRoom.Any())
+            {
+                var other = duplicateRoom.First();
+                return ApiResponse<RoomDto>.ErrorResponse($"Mã phòng '{generatedRoomCode}' đã tồn tại trong hệ thống (thuộc phòng '{other.Name}'). Vui lòng chọn mã phòng khác.");
+            }
+
             var room = new Domain.Entities.Room
             {
                 Name = request.Name.Trim(),
-                RoomCode =  request.Building.Trim() + request.Floor.Trim() + request.RoomNumber.Trim(),
+                RoomCode = generatedRoomCode,
                 Building = request.Building.Trim(),
                 Floor = request.Floor.Trim(),
                 RoomNumber = request.RoomNumber.Trim(),
@@ -176,8 +186,15 @@ namespace HUIT_RoMan.Application.Modules.Room.Services
                 RoomTypeId = request.RoomTypeId
             };
 
-            await _roomRepo.AddAsync(room);
-            await _unitOfWork.SaveChangesAsync();
+            try
+            {
+                await _roomRepo.AddAsync(room);
+                await _unitOfWork.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                return ApiResponse<RoomDto>.ErrorResponse($"Không thể tạo phòng vì mã phòng '{generatedRoomCode}' bị trùng lặp trong cơ sở dữ liệu. Vui lòng thử lại với mã khác.");
+            }
 
             var result = await GetByIdAsync(room.Id);
             return ApiResponse<RoomDto>.SuccessResponse(result.Data, "Tạo phòng thành công");
@@ -226,8 +243,16 @@ namespace HUIT_RoMan.Application.Modules.Room.Services
                 }
             }
 
+            var targetRoomCode = GenerateRoomCode(request.RoomCode, request.Building, request.Floor, request.RoomNumber);
+            var duplicateRoom = await _roomRepo.FindAsync(x => x.RoomCode.ToUpper() == targetRoomCode.ToUpper() && x.Id != id && !x.IsDeleted);
+            if (duplicateRoom.Any())
+            {
+                var other = duplicateRoom.First();
+                return ApiResponse<bool>.ErrorResponse($"Mã phòng '{targetRoomCode}' đã được sử dụng bởi phòng '{other.Name}' (ID: {other.Id}). Vui lòng kiểm tra lại thông tin Tòa/Tầng/Số phòng hoặc đổi mã phòng khác.");
+            }
+
             r.Name = request.Name.Trim();
-            r.RoomCode = request.Building.Trim() + request.Floor.Trim() + request.RoomNumber.Trim();
+            r.RoomCode = targetRoomCode;
             r.Building = request.Building.Trim();
             r.Floor = request.Floor.Trim();
             r.RoomNumber = request.RoomNumber.Trim();
@@ -236,10 +261,123 @@ namespace HUIT_RoMan.Application.Modules.Room.Services
             r.Description = request.Description?.Trim();
             r.RoomTypeId = request.RoomTypeId;
 
-            _roomRepo.Update(r);
-            await _unitOfWork.SaveChangesAsync();
+            try
+            {
+                _roomRepo.Update(r);
+                await _unitOfWork.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                return ApiResponse<bool>.ErrorResponse($"Không thể cập nhật vì mã phòng '{targetRoomCode}' bị trùng lặp trong cơ sở dữ liệu. Vui lòng nhập mã phòng khác.");
+            }
             
             return ApiResponse<bool>.SuccessResponse(true, "Cập nhật thành công");
+        }
+
+        /// <summary>
+        /// Chuẩn hóa mã viết tắt của tòa nhà:
+        /// - Khi tên tòa nhà dài nhiều từ như "Thư viện" -> lấy chữ cái đầu mỗi từ in hoa: "TV"
+        /// - Tự động lược bỏ tiền tố "Tòa", "Toà", "Khu", "Nhà" nếu theo sau là tên (VD: "Tòa A" -> "A", "Tòa nhà Thư viện" -> "TV")
+        /// - Nếu là chữ cái đơn hoặc mã viết tắt ngắn (VD: "A", "B", "TV", "CNTT") -> giữ nguyên in hoa
+        /// </summary>
+        public static string GetBuildingCode(string? building)
+        {
+            if (string.IsNullOrWhiteSpace(building)) return string.Empty;
+
+            var words = building.Trim()
+                .Split(new[] { ' ', '\t', '-', '_', '.' }, StringSplitOptions.RemoveEmptyEntries)
+                .ToList();
+
+            if (words.Count == 0) return string.Empty;
+
+            // Bỏ tiền tố thừa nếu có
+            if (words.Count > 1)
+            {
+                var firstLower = RemoveDiacritics(words[0]).ToLowerInvariant();
+                if (firstLower == "toa" || firstLower == "khu" || firstLower == "nha")
+                {
+                    words.RemoveAt(0);
+                    if (words.Count > 1 && RemoveDiacritics(words[0]).ToLowerInvariant() == "nha")
+                    {
+                        words.RemoveAt(0);
+                    }
+                }
+            }
+
+            if (words.Count == 0) return string.Empty;
+
+            // Nếu chỉ còn 1 từ (VD: "A", "B", "TV", "CNTT")
+            if (words.Count == 1)
+            {
+                var single = RemoveDiacritics(words[0]);
+                if (single.Length <= 4 || single.All(char.IsUpper))
+                {
+                    return single.ToUpperInvariant();
+                }
+            }
+
+            // Nhiều từ: Lấy chữ cái đầu tiên của mỗi chữ in hoa lên (VD: "Thư viện" -> "TV")
+            var sb = new System.Text.StringBuilder();
+            foreach (var w in words)
+            {
+                var clean = RemoveDiacritics(w);
+                if (clean.Length > 0 && char.IsLetterOrDigit(clean[0]))
+                {
+                    sb.Append(char.ToUpperInvariant(clean[0]));
+                }
+            }
+
+            return sb.Length > 0 ? sb.ToString() : RemoveDiacritics(building.Trim()).ToUpperInvariant();
+        }
+
+        /// <summary>
+        /// Tạo mã phòng chuẩn hóa từ Tòa nhà, Tầng và Số phòng:
+        /// VD: Tòa "Thư viện" + Tầng "3" + Số phòng "02" -> "TV302"
+        /// </summary>
+        public static string GenerateRoomCode(string? customRoomCode, string building, string floor, string roomNumber)
+        {
+            if (!string.IsNullOrWhiteSpace(customRoomCode))
+            {
+                var trimmed = customRoomCode.Trim();
+                // Nếu người dùng nhập mã phòng hợp lệ (không chứa khoảng trắng hoặc chữ dài "Thư" / "Viện")
+                if (!trimmed.Contains(' ') && !trimmed.Contains("thư", StringComparison.OrdinalIgnoreCase) && !trimmed.Contains("viện", StringComparison.OrdinalIgnoreCase))
+                {
+                    return trimmed.ToUpperInvariant();
+                }
+            }
+
+            var bCode = GetBuildingCode(building);
+
+            // Rút trích chữ số của tầng (VD: "Tầng 3" -> "3", "3" -> "3")
+            var floorMatch = System.Text.RegularExpressions.Regex.Match(floor ?? string.Empty, @"\d+");
+            var floorDigits = floorMatch.Success ? floorMatch.Value : string.Empty;
+
+            var rNum = (roomNumber ?? string.Empty).Trim();
+
+            // Nếu số phòng đã bắt đầu bằng số tầng (VD: tầng 3, số phòng 302), không lặp lại số tầng
+            if (!string.IsNullOrEmpty(floorDigits) && rNum.StartsWith(floorDigits))
+            {
+                return $"{bCode}{rNum}".ToUpperInvariant();
+            }
+
+            return $"{bCode}{floorDigits}{rNum}".ToUpperInvariant();
+        }
+
+        private static string RemoveDiacritics(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return string.Empty;
+            text = text.Replace('đ', 'd').Replace('Đ', 'D');
+            var normalizedString = text.Normalize(System.Text.NormalizationForm.FormD);
+            var stringBuilder = new System.Text.StringBuilder();
+            foreach (var c in normalizedString)
+            {
+                var unicodeCategory = System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c);
+                if (unicodeCategory != System.Globalization.UnicodeCategory.NonSpacingMark)
+                {
+                    stringBuilder.Append(c);
+                }
+            }
+            return stringBuilder.ToString().Normalize(System.Text.NormalizationForm.FormC);
         }
 
         public async Task<ApiResponse<bool>> DeleteAsync(int id)

@@ -292,7 +292,16 @@ namespace HUIT_RoMan.Application.Modules.Booking.Services
                         ? room.Name
                         : $"Phòng {room.Name}";
                     var conflictReason = $"{BookingReasonCodes.ScheduleConflict}: {roomLabel} đã có lịch đặt trùng trong khoảng thời gian này.";
-                    // Lưu vết đơn "Từ chối" kèm mã luật, thông báo + email gợi ý chọn phòng/khung giờ khác.
+
+                    // Khi nhân sự tạo đơn thủ công / đặt phòng tại quầy (isStaff hoặc AutoApprove):
+                    // Báo lỗi trùng lịch ngay lập tức và rollback transaction, không phát sinh đơn "Từ chối" không cần thiết trong danh sách duyệt.
+                    if (isStaff || request.AutoApprove == true)
+                    {
+                        await _unitOfWork.RollbackTransactionAsync();
+                        return ApiResponse<BookingResponseDto>.ErrorResponse(conflictReason, BookingReasonCodes.ScheduleConflict);
+                    }
+
+                    // Lưu vết đơn "Từ chối" kèm mã luật, thông báo + email gợi ý chọn phòng/khung giờ khác cho sinh viên nộp online.
                     await RejectRequestForScheduleConflictAsync(targetUserId, request, conflictReason);
                     // Vết từ chối là dữ liệu có chủ đích → commit trước khi trả lỗi R01.
                     await _unitOfWork.CommitTransactionAsync();
@@ -425,7 +434,9 @@ namespace HUIT_RoMan.Application.Modules.Booking.Services
 
             await _unitOfWork.CommitTransactionAsync();
 
-            return await GetBookingByIdAsync(booking.Id);
+            var createdBooking = await _bookingRepo.GetByIdAsync(booking.Id, b => b.User, b => b.BookingDetails, b => b.ApprovedByUser) ?? booking;
+            var createdDto = await MapBookingAsync(createdBooking);
+            return ApiResponse<BookingResponseDto>.SuccessResponse(createdDto, "Khởi tạo đặt phòng thành công");
         }
 
         // ─────────────────────────────────────────────────────────────────
@@ -508,18 +519,23 @@ namespace HUIT_RoMan.Application.Modules.Booking.Services
             if (booking == null)
                 return ApiResponse<BookingResponseDto>.ErrorResponse("Không tìm thấy đơn đặt phòng.");
 
-            if (!_currentUser.IsAdmin && _currentUser.Role != "Employee"
-                && booking.UserId != _currentUser.UserId)
+            var isOwner = _currentUser.UserId.HasValue && booking.UserId == _currentUser.UserId.Value;
+            var isApprover = _currentUser.UserId.HasValue && booking.ApprovedByUserId == _currentUser.UserId.Value;
+
+            if (!_currentUser.IsStaff && !isOwner)
                 return ApiResponse<BookingResponseDto>.ErrorResponse("Bạn không có quyền xem đơn đặt phòng này.");
 
-            if (_currentUser.Role == "Employee" && _currentUser.DepartmentId.HasValue)
+            if (!_currentUser.IsAdmin && (_currentUser.Role == "Employee" || _currentUser.Role == "Manager") && _currentUser.DepartmentId.HasValue)
             {
-                var permittedRoomIds = (await _roomRepo.GetAllAsync(r => r.RoomType))
-                    .Where(r => r.RoomType?.DepartmentId == _currentUser.DepartmentId.Value)
-                    .Select(r => r.Id)
-                    .ToHashSet();
-                if (!booking.BookingDetails.Any(d => permittedRoomIds.Contains(d.RoomId)))
-                    return ApiResponse<BookingResponseDto>.ErrorResponse("Bạn không có quyền xem đơn thuộc đơn vị khác.");
+                if (!isOwner && !isApprover)
+                {
+                    var permittedRoomIds = (await _roomRepo.GetAllAsync(r => r.RoomType))
+                        .Where(r => r.RoomType?.DepartmentId == null || r.RoomType?.DepartmentId == _currentUser.DepartmentId.Value)
+                        .Select(r => r.Id)
+                        .ToHashSet();
+                    if (booking.BookingDetails != null && booking.BookingDetails.Any() && !booking.BookingDetails.Any(d => permittedRoomIds.Contains(d.RoomId)))
+                        return ApiResponse<BookingResponseDto>.ErrorResponse("Bạn không có quyền xem đơn thuộc đơn vị khác.");
+                }
             }
 
             var dto = await MapBookingAsync(booking);
