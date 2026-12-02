@@ -52,7 +52,6 @@ import {
   fetchMyBookingsApi,
   cancelBookingApi,
   cancelBookingDetailApi,
-  checkInBookingApi,
   evaluateCheckInWindow,
   getServerClockOffsetMs,
   canCancelBookingOnline,
@@ -94,6 +93,12 @@ import {
 import { useConfirm } from "../context/ConfirmContext";
 import { TimeSelect24h } from "../components/common/TimeSelect24h";
 import { formatTime24h, formatDateVN, formatDateTime24h } from "../lib/dateTimeFormat";
+import {
+  fetchLibraryWorkingHours,
+  getLibraryDayConfig,
+  WEEKDAY_LABELS,
+  type WorkingHourDay,
+} from "../lib/workingHours";
 
 function shouldHideConfirmationCode(
   booking: BookingResponse,
@@ -154,8 +159,9 @@ export default function BookingPage() {
   const activeTab: "create" | "my-bookings" =
     searchParams.get("tab") === "my-bookings" ? "my-bookings" : "create";
 
-  // Periods metadata
+  // Periods & Library working hours metadata
   const [periods, setPeriods] = useState<Period[]>([]);
+  const [libraryWorkingHours, setLibraryWorkingHours] = useState<WorkingHourDay[]>([]);
   const [isInitializing, setIsInitializing] = useState<boolean>(true);
 
   // Form State
@@ -289,6 +295,26 @@ export default function BookingPage() {
   const [timeRoomScope, setTimeRoomScope] = useState<AvailableRoomScope>(
     isStudent ? "library" : "hall"
   );
+  const selectedLibraryDayConfig = useMemo(
+    () => getLibraryDayConfig(libraryWorkingHours, form.date),
+    [libraryWorkingHours, form.date]
+  );
+  const activeLibraryOpenTime = selectedLibraryDayConfig.openTime || STUDENT_OPEN_TIME;
+  const activeLibraryCloseTime = selectedLibraryDayConfig.closeTime || STUDENT_CLOSE_TIME;
+  const activeLibraryWeekday =
+    WEEKDAY_LABELS[selectedLibraryDayConfig.dayOfWeek] || "trong ngày";
+  const timePickerMin =
+    isStudent || timeRoomScope === "library"
+      ? activeLibraryOpenTime
+      : activeLibraryOpenTime < "07:00"
+        ? activeLibraryOpenTime
+        : "07:00";
+  const timePickerMax =
+    isStudent || timeRoomScope === "library"
+      ? activeLibraryCloseTime
+      : activeLibraryCloseTime > "21:30"
+        ? activeLibraryCloseTime
+        : "21:30";
   const [activeRoomBuilding, setActiveRoomBuilding] = useState<
     Record<number, string>
   >({});
@@ -306,7 +332,6 @@ export default function BookingPage() {
   const [myBookings, setMyBookings] = useState<BookingResponse[]>([]);
   const [myUsageSessions, setMyUsageSessions] = useState<UsageSessionItem[]>([]);
   const [isLoadingBookings, setIsLoadingBookings] = useState<boolean>(false);
-  const [checkingInBookingId, setCheckingInBookingId] = useState<number | null>(null);
 
   // Đồng hồ đếm ngược nhận phòng (chỉ phục vụ hiển thị — backend tự hủy no-show)
   const [nowTick, setNowTick] = useState<Date>(() => new Date());
@@ -314,7 +339,7 @@ export default function BookingPage() {
   const expiredSeenRef = useRef<Set<number>>(new Set<number>());
   // Chống double-submit form đặt phòng (click 2 lần → tạo 2 đơn trùng)
   const bookingSubmitLockRef = useRef<boolean>(false);
- 
+
   const bookingIdempotencyKeyRef = useRef<string>(crypto.randomUUID());
 
   // Form hủy đặt phòng 2 bước: chọn lý do → xác nhận cuối (API chỉ gọi sau xác nhận cuối)
@@ -362,6 +387,8 @@ export default function BookingPage() {
   } | null>(null);
 
   // Check-In form state
+  const [checkInConfirmationCode, setCheckInConfirmationCode] = useState<string>("");
+  const [checkInCodeError, setCheckInCodeError] = useState<string | null>(null);
   const [checkInGuestCount, setCheckInGuestCount] = useState<number>(1);
   const [checkInNote, setCheckInNote] = useState<string>("");
   const [isProcessingCheckIn, setIsProcessingCheckIn] = useState<boolean>(false);
@@ -377,7 +404,6 @@ export default function BookingPage() {
   // Quick Code Check-in state & toast
   const [quickCodeInput, setQuickCodeInput] = useState<string>("");
   const [isQuickCheckingIn, setIsQuickCheckingIn] = useState<boolean>(false);
-  const [directCheckingInId, setDirectCheckingInId] = useState<number | null>(null);
   // List View states (search, status filter & detail modal)
   const [historySearch, setHistorySearch] = useState<string>("");
   const [historyStatusFilter, setHistoryStatusFilter] = useState<string>("ALL");
@@ -472,14 +498,32 @@ export default function BookingPage() {
   };
 
 
-  // 1. Initial Load: Periods
+  // 1. Initial Load: Periods & Library Working Hours
   useEffect(() => {
     let isMounted = true;
     async function init() {
       try {
-        const periodList = await fetchPeriodsApi();
+        const [periodList, hoursList] = await Promise.all([
+          fetchPeriodsApi(),
+          fetchLibraryWorkingHours().catch(() => [] as WorkingHourDay[]),
+        ]);
         if (!isMounted) return;
         setPeriods(periodList);
+        setLibraryWorkingHours(hoursList);
+        if (
+          isStudent &&
+          hoursList.length > 0 &&
+          !searchParams.get("date") &&
+          !searchParams.get("startTime")
+        ) {
+          const updatedSlot = getNextStudentBookingSlot(new Date(), hoursList);
+          setForm((prev) => ({
+            ...prev,
+            date: updatedSlot.date,
+            startTime: updatedSlot.startTime,
+            endTime: updatedSlot.endTime,
+          }));
+        }
       } catch (err: unknown) {
         console.error("Failed to load periods", err);
       } finally {
@@ -531,7 +575,11 @@ export default function BookingPage() {
     }
 
     if (isStudent) {
-      const windowValidation = validateStudentBookingWindow(searchForm);
+      const windowValidation = validateStudentBookingWindow(
+        searchForm,
+        new Date(),
+        libraryWorkingHours
+      );
       if (!windowValidation.isValid) {
         setErrors((prev) => ({ ...prev, ...windowValidation.errors }));
         return;
@@ -842,12 +890,12 @@ export default function BookingPage() {
           const effectiveStatus = isInUse
             ? "Đang sử dụng"
             : isApproved
-            ? "Đã duyệt"
-            : isCompleted
-            ? "Hoàn thành"
-            : isCancelled
-            ? "Đã hủy"
-            : d.status || b.status;
+              ? "Đã duyệt"
+              : isCompleted
+                ? "Hoàn thành"
+                : isCancelled
+                  ? "Đã hủy"
+                  : d.status || b.status;
 
           const statusBadge = getScheduleStatusBadge(effectiveStatus);
 
@@ -979,7 +1027,7 @@ export default function BookingPage() {
     if (!cleanCode) {
       setUsageToast({
         type: "error",
-        text: "Vui lòng nhập mã nhận phòng (VD: HUIT-18549) để check-in hoặc bấm nút 'Check-in nhận phòng ngay' bên dưới.",
+        text: "Vui lòng nhập mã nhận phòng (VD: HUIT-18549) để nhận phòng hoặc bấm nút 'nhận phòng ngay' bên dưới.",
       });
       return;
     }
@@ -1009,38 +1057,6 @@ export default function BookingPage() {
     }
   }
 
-  // Direct 1-Click Check-in without forcing a modal
-  async function handleDirectCheckIn(
-    detail: BookingDetailItem,
-    session?: UsageSessionItem
-  ) {
-    setDirectCheckingInId(detail.id);
-    setUsageToast(null);
-    try {
-      const res = await checkInSession({
-        bookingDetailId: detail.id,
-        usageSessionId: session?.id,
-        actualGuestCount: detail.guestCount || 1,
-        staffNote: "Người dùng tự check-in trên web",
-      });
-      setUsageToast({
-        type: "success",
-        text: `Check-in nhận phòng ${res.roomCode} thành công! Phòng đã chuyển sang trạng thái 'Đang sử dụng'.`,
-      });
-      await loadMyBookings();
-    } catch (err: any) {
-      const msg =
-        err.response?.data?.message ||
-        (err instanceof Error ? err.message : "Nhận phòng thất bại.");
-      setUsageToast({
-        type: "error",
-        text: msg,
-      });
-    } finally {
-      setDirectCheckingInId(null);
-    }
-  }
-
   function openCheckInModal(
     detail: BookingDetailItem,
     booking: BookingResponse,
@@ -1052,6 +1068,8 @@ export default function BookingPage() {
       session,
       hideConfirmationCode: shouldHideConfirmationCode(booking, detail, session),
     });
+    setCheckInConfirmationCode("");
+    setCheckInCodeError(null);
     setCheckInGuestCount(detail.guestCount || 1);
     setCheckInNote("");
     setIsCheckInModalOpen(true);
@@ -1059,25 +1077,49 @@ export default function BookingPage() {
 
   async function handleConfirmCheckIn() {
     if (!selectedDetailItem) return;
+
+    const cleanCode = checkInConfirmationCode.trim().toUpperCase();
+    if (!cleanCode) {
+      setCheckInCodeError("Vui lòng nhập mã nhận phòng để xác nhận.");
+      return;
+    }
+
+    const expectedCode = selectedDetailItem.session?.confirmationCode?.trim().toUpperCase();
+    if (expectedCode && cleanCode !== expectedCode) {
+      setCheckInCodeError("Mã nhận phòng không đúng. Vui lòng kiểm tra lại mã đã được cấp.");
+      return;
+    }
+
     setIsProcessingCheckIn(true);
+    setCheckInCodeError(null);
     setUsageToast(null);
     try {
-      const res = await checkInSession({
-        bookingDetailId: selectedDetailItem.detail.id,
-        usageSessionId: selectedDetailItem.session?.id,
-        actualGuestCount: checkInGuestCount,
-        staffNote: checkInNote.trim() || undefined,
-      });
+      const res = await checkInSession(
+        selectedDetailItem.detail.roomId > 0
+          ? {
+              bookingDetailId: selectedDetailItem.detail.id,
+              usageSessionId: selectedDetailItem.session?.id,
+              confirmationCode: cleanCode,
+              actualGuestCount: checkInGuestCount,
+              staffNote: checkInNote.trim() || undefined,
+            }
+          : {
+              confirmationCode: cleanCode,
+              actualGuestCount: checkInGuestCount,
+              staffNote: checkInNote.trim() || undefined,
+            }
+      );
       setIsCheckInModalOpen(false);
       setUsageToast({
         type: "success",
-        text: `Check-in nhận phòng ${res.roomCode} thành công! Chúc bạn có buổi học tập/sinh hoạt hiệu quả.`,
+        text: `Nhận phòng ${res.roomCode} thành công! Chúc bạn có buổi học tập/sinh hoạt hiệu quả.`,
       });
       await loadMyBookings();
     } catch (err: any) {
       const msg =
         err.response?.data?.message ||
         (err instanceof Error ? err.message : "Nhận phòng thất bại.");
+      setCheckInCodeError(msg);
       setUsageToast({
         type: "error",
         text: msg,
@@ -1172,10 +1214,9 @@ export default function BookingPage() {
 
     if (myEligibility?.hasActiveRestriction) {
       setSubmitError(
-        `Tài khoản đang bị tạm đình chỉ / cấm mượn phòng đến hết ngày ${
-          myEligibility.endAt
-            ? new Date(myEligibility.endAt).toLocaleDateString("vi-VN")
-            : "theo quyết định kỷ luật"
+        `Tài khoản đang bị tạm đình chỉ / cấm mượn phòng đến hết ngày ${myEligibility.endAt
+          ? new Date(myEligibility.endAt).toLocaleDateString("vi-VN")
+          : "theo quyết định kỷ luật"
         }. Lý do: ${myEligibility.reason || "Vi phạm quy chế mượn phòng"}.`
       );
       return;
@@ -1190,6 +1231,7 @@ export default function BookingPage() {
       maxCapacity: selectedRooms.length
         ? selectedRooms.reduce((sum, r) => sum + (r.capacity || 0), 0)
         : undefined,
+      workingHours: libraryWorkingHours,
     });
     if (!validation.isValid) {
       setErrors(validation.errors);
@@ -1204,13 +1246,13 @@ export default function BookingPage() {
 
     const extraPayload = isStaff && isOnBehalf && onBehalfUser
       ? {
-          userId: onBehalfUser.id,
-          cardCode: onBehalfUser.cardCode || onBehalfUser.userName,
-          autoApprove: staffAutoApprove,
-          note: form.note
-            ? `[Thủ thư đặt hộ cho ${onBehalfUser.fullName} (${onBehalfUser.cardCode || onBehalfUser.userName})] ${form.note}`
-            : `Thủ thư đặt hộ tại quầy cho ${onBehalfUser.fullName} (${onBehalfUser.cardCode || onBehalfUser.userName})`,
-        }
+        userId: onBehalfUser.id,
+        cardCode: onBehalfUser.cardCode || onBehalfUser.userName,
+        autoApprove: staffAutoApprove,
+        note: form.note
+          ? `[Thủ thư đặt hộ cho ${onBehalfUser.fullName} (${onBehalfUser.cardCode || onBehalfUser.userName})] ${form.note}`
+          : `Thủ thư đặt hộ tại quầy cho ${onBehalfUser.fullName} (${onBehalfUser.cardCode || onBehalfUser.userName})`,
+      }
       : undefined;
 
     const payload = buildBookingPayload(form, selectedRooms, periods, extraPayload);
@@ -1252,28 +1294,6 @@ export default function BookingPage() {
     } finally {
       setIsSubmitting(false);
       bookingSubmitLockRef.current = false;
-    }
-  }
-
-  // Handle Check-in cả lượt đặt (Nhận phòng) — backend tự kiểm tra cửa sổ [T-15 phút, T)
-  async function handleCheckInBooking(booking: BookingResponse) {
-    setCheckingInBookingId(booking.id);
-    setUsageToast(null);
-    try {
-      await checkInBookingApi(booking.id);
-      setUsageToast({
-        type: "success",
-        text: `Nhận phòng #${booking.id} thành công! Lịch đặt chuyển sang trạng thái "Đang sử dụng".`,
-      });
-      await loadMyBookings();
-    } catch (err: any) {
-      const msg =
-        err.response?.data?.message ||
-        (err instanceof Error ? err.message : "Nhận phòng thất bại.");
-      setUsageToast({ type: "error", text: msg });
-      await loadMyBookings();
-    } finally {
-      setCheckingInBookingId(null);
     }
   }
 
@@ -1334,13 +1354,12 @@ export default function BookingPage() {
         : detail.roomName || `#${detail.roomId}`
       : (booking.details || []).map((d) => d.roomCode || `#${d.roomId}`).join(", ") || "—";
     const timeLabel = startAt
-      ? `${formatDateVN(startAt)} • ${
-          detail
-            ? formatDetailTimeRange(detail)
-            : firstDetail
-              ? formatDetailTimeRange(firstDetail)
-              : formatTime24h(startAt)
-        }`
+      ? `${formatDateVN(startAt)} • ${detail
+        ? formatDetailTimeRange(detail)
+        : firstDetail
+          ? formatDetailTimeRange(firstDetail)
+          : formatTime24h(startAt)
+      }`
       : "—";
 
     const isConfirmed = await confirm({
@@ -1438,7 +1457,7 @@ export default function BookingPage() {
         description: incidentDescription.trim(),
       });
       setIncidentTarget(null);
-        setUsageToast({
+      setUsageToast({
         type: "success",
         text: "Đã gửi báo cáo sự cố cho nhân viên phụ trách. Cảm ơn bạn đã giúp gìn giữ phòng học!",
       });
@@ -1699,9 +1718,8 @@ export default function BookingPage() {
               </button>
               <button
                 type="button"
-                className={`tab-btn ${
-                  activeTab === "my-bookings" ? "active" : ""
-                }`}
+                className={`tab-btn ${activeTab === "my-bookings" ? "active" : ""
+                  }`}
                 onClick={() => navigate("/dat-phong?tab=my-bookings")}
               >
                 <ClockIcon size={16} />
@@ -1885,757 +1903,743 @@ export default function BookingPage() {
                       <h3>Chọn thời gian & Chế độ đặt</h3>
                     </div>
 
-                  {/* Sinh viên chỉ đặt theo khung giờ của Thư viện */}
-                  {isStudent ? (
-                    <div className="student-booking-note">
-                      <InfoIcon size={17} />
-                      <div>
-                        <strong>Khung giờ dành cho sinh viên</strong>
-                        <span>
-                          Đặt theo giờ, từ 07:00 đến 20:00, tối đa 2 giờ mỗi
-                          lượt. Thư viện nghỉ Chủ Nhật. Chỉ áp dụng cho phòng
-                          học nhóm và phòng thuyết trình.
-                        </span>
-                      </div>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="mode-segmented-control">
-                        <button
-                          type="button"
-                          className={`seg-btn ${
-                            form.bookingMode === "period" ? "active" : ""
-                          }`}
-                          onClick={() => handleBookingModeChange("period")}
-                        >
-                          Mượn theo Tiết học (Phòng lý thuyết, Lab)
-                        </button>
-                        <button
-                          type="button"
-                          className={`seg-btn ${
-                            form.bookingMode === "time" ? "active" : ""
-                          }`}
-                          onClick={() => handleBookingModeChange("time")}
-                        >
-                          Mượn theo Khung giờ (Hội trường, Thư viện)
-                        </button>
-                      </div>
-                    </>
-                  )}
-
-                  {errors.bookingMode && (
-                    <span className="err-text">{errors.bookingMode}</span>
-                  )}
-
-                  {/* Date Picker */}
-                  <div className="form-group">
-                    <label className="form-label" htmlFor="booking-date">
-                      Ngày sử dụng phòng: <span className="req">*</span>
-                    </label>
-                    <input
-                      id="booking-date"
-                      type="date"
-                      className={`form-input ${
-                        errors.date ? "input-error" : ""
-                      }`}
-                      value={form.date}
-                      min={toISODateString(new Date())}
-                      max={maxBookingDate}
-                      onInvalid={(e) => {
-                        const el = e.currentTarget;
-                        el.setCustomValidity(
-                          el.validity.rangeOverflow
-                            ? "Chỉ được đặt phòng trước tối đa 2 tuần."
-                            : "Không thể đặt phòng cho ngày trong quá khứ."
-                        );
-                      }}
-                      onChange={(e) => {
-                        e.currentTarget.setCustomValidity("");
-                        setForm((prev) => ({ ...prev, date: e.target.value }));
-                      }}
-                    />
-                    {errors.date && (
-                      <span className="err-text">{errors.date}</span>
-                    )}
-                  </div>
-
-                  {/* Period selection */}
-                  {form.bookingMode === "period" && (
-                    <>
-                      {periodGroups.length > 1 && (
-                        <div className="form-group">
-                          <label className="form-label" htmlFor="period-schedule">
-                            Sử dụng phòng: <span className="req">*</span>
-                          </label>
-                          <select
-                            id="period-schedule"
-                            className="form-select"
-                            value={activePeriodGroup?.roomTypeId ?? ""}
-                            onChange={(e) =>
-                              handlePeriodScheduleChange(e.target.value)
-                            }
-                          >
-                            {periodGroups.map((group) => (
-                              <option
-                                key={group.roomTypeId}
-                                value={group.roomTypeId}
-                              >
-                                {group.roomTypeName}
-                              </option>
-                            ))}
-                          </select>
+                    {/* Sinh viên chỉ đặt theo khung giờ của Thư viện */}
+                    {isStudent ? (
+                      <div className="student-booking-note">
+                        <InfoIcon size={17} />
+                        <div>
+                          <strong>Khung giờ dành cho sinh viên</strong>
+                          <span>
+                            {selectedLibraryDayConfig.isClosed
+                              ? `Thư viện nghỉ vào ${activeLibraryWeekday}. Vui lòng chọn ngày khác. Tối đa 2 giờ mỗi lượt. Chỉ áp dụng cho phòng học nhóm và phòng thuyết trình.`
+                              : `Đặt theo giờ, ${activeLibraryWeekday} từ ${activeLibraryOpenTime} đến ${activeLibraryCloseTime}, tối đa 2 giờ mỗi lượt. Chỉ áp dụng cho phòng học nhóm và phòng thuyết trình.`}
+                          </span>
                         </div>
-                      )}
+                      </div>
+                    ) : (
+                      <>
+                        <div className="mode-segmented-control">
+                          <button
+                            type="button"
+                            className={`seg-btn ${form.bookingMode === "period" ? "active" : ""
+                              }`}
+                            onClick={() => handleBookingModeChange("period")}
+                          >
+                            Mượn theo Tiết học (Phòng lý thuyết, Lab)
+                          </button>
+                          <button
+                            type="button"
+                            className={`seg-btn ${form.bookingMode === "time" ? "active" : ""
+                              }`}
+                            onClick={() => handleBookingModeChange("time")}
+                          >
+                            Mượn theo Khung giờ (Hội trường, Thư viện)
+                          </button>
+                        </div>
+                      </>
+                    )}
 
+                    {errors.bookingMode && (
+                      <span className="err-text">{errors.bookingMode}</span>
+                    )}
+
+                    {/* Date Picker */}
+                    <div className="form-group">
+                      <label className="form-label" htmlFor="booking-date">
+                        Ngày sử dụng phòng: <span className="req">*</span>
+                      </label>
+                      <input
+                        id="booking-date"
+                        type="date"
+                        className={`form-input ${errors.date ? "input-error" : ""
+                          }`}
+                        value={form.date}
+                        min={toISODateString(new Date())}
+                        max={maxBookingDate}
+                        onInvalid={(e) => {
+                          const el = e.currentTarget;
+                          el.setCustomValidity(
+                            el.validity.rangeOverflow
+                              ? "Chỉ được đặt phòng trước tối đa 2 tuần."
+                              : "Không thể đặt phòng cho ngày trong quá khứ."
+                          );
+                        }}
+                        onChange={(e) => {
+                          e.currentTarget.setCustomValidity("");
+                          setForm((prev) => ({ ...prev, date: e.target.value }));
+                        }}
+                      />
+                      {errors.date && (
+                        <span className="err-text">{errors.date}</span>
+                      )}
+                    </div>
+
+                    {/* Period selection */}
+                    {form.bookingMode === "period" && (
+                      <>
+                        {periodGroups.length > 1 && (
+                          <div className="form-group">
+                            <label className="form-label" htmlFor="period-schedule">
+                              Sử dụng phòng: <span className="req">*</span>
+                            </label>
+                            <select
+                              id="period-schedule"
+                              className="form-select"
+                              value={activePeriodGroup?.roomTypeId ?? ""}
+                              onChange={(e) =>
+                                handlePeriodScheduleChange(e.target.value)
+                              }
+                            >
+                              {periodGroups.map((group) => (
+                                <option
+                                  key={group.roomTypeId}
+                                  value={group.roomTypeId}
+                                >
+                                  {group.roomTypeName}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+
+                        <div className="form-row">
+                          <div className="form-group flex-1">
+                            <label className="form-label" htmlFor="start-period">
+                              Tiết bắt đầu: <span className="req">*</span>
+                            </label>
+                            <select
+                              id="start-period"
+                              className="form-select"
+                              value={form.startPeriodId || ""}
+                              onChange={(e) => {
+                                const nextStartId = Number(e.target.value);
+                                const nextStartIdx = activePeriods.findIndex(
+                                  (p) => p.id === nextStartId
+                                );
+                                setForm((prev) => {
+                                  const prevEndIdx = activePeriods.findIndex(
+                                    (p) => p.id === prev.endPeriodId
+                                  );
+                                  const endId =
+                                    prevEndIdx >= nextStartIdx
+                                      ? prev.endPeriodId
+                                      : (activePeriods[nextStartIdx + 1]?.id ??
+                                        nextStartId);
+                                  return {
+                                    ...prev,
+                                    startPeriodId: nextStartId,
+                                    endPeriodId: endId,
+                                  };
+                                });
+                              }}
+                            >
+                              {selectableStartPeriods.map((p) => (
+                                <option key={p.id} value={p.id}>
+                                  {formatPeriodLabel(p)}
+                                </option>
+                              ))}
+                            </select>
+                            {errors.startPeriodId && (
+                              <span className="err-text">
+                                {errors.startPeriodId}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="form-group flex-1">
+                            <label className="form-label" htmlFor="end-period">
+                              Tiết kết thúc: <span className="req">*</span>
+                            </label>
+                            <select
+                              id="end-period"
+                              className="form-select"
+                              value={form.endPeriodId || ""}
+                              onChange={(e) => {
+                                const nextEndId = Number(e.target.value);
+                                const nextEndIdx = activePeriods.findIndex(
+                                  (p) => p.id === nextEndId
+                                );
+                                if (
+                                  nextEndIdx < 0 ||
+                                  nextEndIdx < selectedStartIndex
+                                ) {
+                                  return;
+                                }
+                                setForm((prev) => ({
+                                  ...prev,
+                                  endPeriodId: nextEndId,
+                                }));
+                              }}
+                            >
+                              {selectableEndPeriods.map((p) => (
+                                <option key={p.id} value={p.id}>
+                                  {formatPeriodLabel(p)}
+                                </option>
+                              ))}
+                            </select>
+                            {errors.endPeriodId && (
+                              <span className="err-text">{errors.endPeriodId}</span>
+                            )}
+                          </div>
+
+                          <button
+                            type="button"
+                            className="period-reset-btn"
+                            onClick={handleResetPeriods}
+                            title="Đặt lại tiết mặc định"
+                            aria-label="Đặt lại tiết mặc định"
+                            disabled={selectableStartPeriods.length === 0}
+                          >
+                            <RefreshCwIcon size={16} />
+                          </button>
+                        </div>
+                      </>
+                    )}
+
+                    {/* Hourly selection */}
+                    {form.bookingMode === "time" && (
                       <div className="form-row">
                         <div className="form-group flex-1">
-                          <label className="form-label" htmlFor="start-period">
-                            Tiết bắt đầu: <span className="req">*</span>
+                          <label className="form-label" htmlFor="start-time">
+                            Giờ bắt đầu: <span className="req">*</span>
                           </label>
-                          <select
-                            id="start-period"
-                            className="form-select"
-                            value={form.startPeriodId || ""}
-                            onChange={(e) => {
-                              const nextStartId = Number(e.target.value);
-                              const nextStartIdx = activePeriods.findIndex(
-                                (p) => p.id === nextStartId
-                              );
-                              setForm((prev) => {
-                                const prevEndIdx = activePeriods.findIndex(
-                                  (p) => p.id === prev.endPeriodId
-                                );
-                                const endId =
-                                  prevEndIdx >= nextStartIdx
-                                    ? prev.endPeriodId
-                                    : (activePeriods[nextStartIdx + 1]?.id ??
-                                      nextStartId);
-                                return {
-                                  ...prev,
-                                  startPeriodId: nextStartId,
-                                  endPeriodId: endId,
-                                };
-                              });
-                            }}
-                          >
-                            {selectableStartPeriods.map((p) => (
-                              <option key={p.id} value={p.id}>
-                                {formatPeriodLabel(p)}
-                              </option>
-                            ))}
-                          </select>
-                          {errors.startPeriodId && (
-                            <span className="err-text">
-                              {errors.startPeriodId}
-                            </span>
+                          <TimeSelect24h
+                            id="start-time"
+                            className={`form-input ${errors.startTime ? "input-error" : ""
+                              }`}
+                            value={form.startTime}
+                            minTime={timePickerMin}
+                            maxTime={timePickerMax}
+                            stepMinutes={15}
+                            onChange={(val) =>
+                              setForm((prev) => ({
+                                ...prev,
+                                startTime: val,
+                              }))
+                            }
+                          />
+                          {errors.startTime && (
+                            <span className="err-text">{errors.startTime}</span>
                           )}
                         </div>
 
                         <div className="form-group flex-1">
-                          <label className="form-label" htmlFor="end-period">
-                            Tiết kết thúc: <span className="req">*</span>
+                          <label className="form-label" htmlFor="end-time">
+                            Giờ kết thúc: <span className="req">*</span>
                           </label>
-                          <select
-                            id="end-period"
-                            className="form-select"
-                            value={form.endPeriodId || ""}
-                            onChange={(e) => {
-                              const nextEndId = Number(e.target.value);
-                              const nextEndIdx = activePeriods.findIndex(
-                                (p) => p.id === nextEndId
-                              );
-                              if (
-                                nextEndIdx < 0 ||
-                                nextEndIdx < selectedStartIndex
-                              ) {
-                                return;
-                              }
+                          <TimeSelect24h
+                            id="end-time"
+                            className={`form-input ${errors.endTime ? "input-error" : ""
+                              }`}
+                            value={form.endTime}
+                            minTime={form.startTime || timePickerMin}
+                            maxTime={timePickerMax}
+                            stepMinutes={15}
+                            onChange={(val) =>
                               setForm((prev) => ({
                                 ...prev,
-                                endPeriodId: nextEndId,
-                              }));
-                            }}
-                          >
-                            {selectableEndPeriods.map((p) => (
-                              <option key={p.id} value={p.id}>
-                                {formatPeriodLabel(p)}
-                              </option>
-                            ))}
-                          </select>
-                          {errors.endPeriodId && (
-                            <span className="err-text">{errors.endPeriodId}</span>
+                                endTime: val,
+                              }))
+                            }
+                          />
+                          {errors.endTime && (
+                            <span className="err-text">{errors.endTime}</span>
                           )}
                         </div>
-
-                        <button
-                          type="button"
-                          className="period-reset-btn"
-                          onClick={handleResetPeriods}
-                          title="Đặt lại tiết mặc định"
-                          aria-label="Đặt lại tiết mặc định"
-                          disabled={selectableStartPeriods.length === 0}
-                        >
-                          <RefreshCwIcon size={16} />
-                        </button>
                       </div>
-                    </>
-                  )}
-
-                  {/* Hourly selection */}
-                  {form.bookingMode === "time" && (
-                    <div className="form-row">
-                      <div className="form-group flex-1">
-                        <label className="form-label" htmlFor="start-time">
-                          Giờ bắt đầu: <span className="req">*</span>
-                        </label>
-                        <TimeSelect24h
-                          id="start-time"
-                          className={`form-input ${
-                            errors.startTime ? "input-error" : ""
-                          }`}
-                          value={form.startTime}
-                          minTime={isStudent ? STUDENT_OPEN_TIME : "07:00"}
-                          maxTime={isStudent ? STUDENT_CLOSE_TIME : "21:30"}
-                          stepMinutes={15}
-                          onChange={(val) =>
-                            setForm((prev) => ({
-                              ...prev,
-                              startTime: val,
-                            }))
-                          }
-                        />
-                        {errors.startTime && (
-                          <span className="err-text">{errors.startTime}</span>
-                        )}
-                      </div>
-
-                      <div className="form-group flex-1">
-                        <label className="form-label" htmlFor="end-time">
-                          Giờ kết thúc: <span className="req">*</span>
-                        </label>
-                        <TimeSelect24h
-                          id="end-time"
-                          className={`form-input ${
-                            errors.endTime ? "input-error" : ""
-                          }`}
-                          value={form.endTime}
-                          minTime={form.startTime || (isStudent ? STUDENT_OPEN_TIME : "07:00")}
-                          maxTime={isStudent ? STUDENT_CLOSE_TIME : "21:30"}
-                          stepMinutes={15}
-                          onChange={(val) =>
-                            setForm((prev) => ({
-                              ...prev,
-                              endTime: val,
-                            }))
-                          }
-                        />
-                        {errors.endTime && (
-                          <span className="err-text">{errors.endTime}</span>
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  {form.bookingMode === "time" && !isStudent && (
-                    <div className="form-group">
-                      <span className="form-label">Khu vực phòng:</span>
-                      <div className="mode-segmented-control time-scope-control">
-                        {timeScopeOptions.map((option) => (
-                          <button
-                            key={option.value}
-                            type="button"
-                            className={`seg-btn ${
-                              timeRoomScope === option.value ? "active" : ""
-                            }`}
-                            onClick={() => handleTimeScopeChange(option.value)}
-                          >
-                            {option.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {isStudent && form.bookingMode === "time" && (
-                    <div className="student-time-hint">
-                      <ClockIcon size={14} />
-                      <span>
-                        Thư viện mở cửa 07:00 – 20:00. Mỗi lượt đặt không quá 2
-                        giờ và không nhận ngày Chủ Nhật.
-                      </span>
-                    </div>
-                  )}
-
-                  <div className="form-action-row">
-                    <button
-                      type="button"
-                      className="btn-outline full-width"
-                      onClick={() => searchRooms()}
-                      disabled={isSearchingRooms}
-                    >
-                      {isSearchingRooms ? (
-                        <span>Đang tìm kiếm phòng trống...</span>
-                      ) : (
-                        <span>Tìm phòng trống cho khung giờ này</span>
-                      )}
-                    </button>
-                  </div>
-
-                  <hr className="form-divider" />
-
-                  {/* Step 2: Activity Details */}
-                  <div className="form-step-title">
-                    <span className="step-num">2</span>
-                    <h3>Thông tin hoạt động</h3>
-                  </div>
-
-                  <div className="form-group">
-                    <label className="form-label" htmlFor="activity-name">
-                      Tên hoạt động / Sự kiện: <span className="req">*</span>
-                    </label>
-                    <input
-                      id="activity-name"
-                      type="text"
-                      className={`form-input ${
-                        errors.activityName ? "input-error" : ""
-                      }`}
-                      placeholder="VD: Học bù môn Lập trình Web, Họp CLB Tin học..."
-                      value={form.activityName}
-                      onChange={(e) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          activityName: e.target.value,
-                        }))
-                      }
-                    />
-                    {errors.activityName && (
-                      <span className="err-text">{errors.activityName}</span>
                     )}
-                  </div>
 
-                  <div className="form-group">
-                    <label className="form-label" htmlFor="guest-count">
-                      Số lượng người tham gia dự kiến:{" "}
-                      <span className="req">*</span>
-                    </label>
-                    <input
-                      id="guest-count"
-                      type="number"
-                      min={1}
-                      max={maxGuestCapacity}
-                      step={1}
-                      className={`form-input ${
-                        errors.guestCount ? "input-error" : ""
-                      }`}
-                      value={form.guestCount}
-                      onInvalid={(e) => {
-                        const el = e.currentTarget;
-                        el.setCustomValidity(
-                          el.validity.rangeOverflow
-                            ? `Số lượng người không hợp lệ (tối đa ${maxGuestCapacity} người).`
-                            : el.validity.rangeUnderflow
-                              ? "Số lượng người không hợp lệ (tối thiểu 1 người)."
-                              : "Số lượng người không hợp lệ."
-                        );
-                      }}
-                      onChange={(e) => {
-                        e.currentTarget.setCustomValidity("");
-                        setForm((prev) => ({
-                          ...prev,
-                          guestCount: Number(e.target.value),
-                        }));
-                      }}
-                    />
-                    {errors.guestCount && (
-                      <span className="err-text">{errors.guestCount}</span>
+                    {form.bookingMode === "time" && !isStudent && (
+                      <div className="form-group">
+                        <span className="form-label">Khu vực phòng:</span>
+                        <div className="mode-segmented-control time-scope-control">
+                          {timeScopeOptions.map((option) => (
+                            <button
+                              key={option.value}
+                              type="button"
+                              className={`seg-btn ${timeRoomScope === option.value ? "active" : ""
+                                }`}
+                              onClick={() => handleTimeScopeChange(option.value)}
+                            >
+                              {option.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
                     )}
-                  </div>
 
-                  <div className="form-group">
-                    <label className="form-label" htmlFor="purpose">
-                      Mục đích sử dụng phòng: <span className="req">*</span>
-                    </label>
-                    <textarea
-                      id="purpose"
-                      rows={3}
-                      className={`form-textarea ${
-                        errors.purpose ? "input-error" : ""
-                      }`}
-                      placeholder="Ghi rõ lý do và nội dung sử dụng phòng..."
-                      value={form.purpose}
-                      onChange={(e) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          purpose: e.target.value,
-                        }))
-                      }
-                    ></textarea>
-                    {errors.purpose && (
-                      <span className="err-text">{errors.purpose}</span>
+                    {isStudent && form.bookingMode === "time" && (
+                      <div className="student-time-hint">
+                        <ClockIcon size={14} />
+                        <span>
+                          {selectedLibraryDayConfig.isClosed
+                            ? `Thư viện nghỉ vào ${activeLibraryWeekday}. Vui lòng chọn ngày khác.`
+                            : `Thư viện mở cửa ${activeLibraryOpenTime} – ${activeLibraryCloseTime} (${activeLibraryWeekday}). Mỗi lượt đặt không quá 2 giờ.`}
+                        </span>
+                      </div>
                     )}
-                  </div>
 
-                  <div className="form-group">
-                    <label className="form-label" htmlFor="note">
-                      Ghi chú / Yêu cầu thiết bị đi kèm:
-                    </label>
-                    <input
-                      id="note"
-                      type="text"
-                      className="form-input"
-                      placeholder="VD: Cần sử dụng máy chiếu và micro không dây..."
-                      value={form.note}
-                      onChange={(e) =>
-                        setForm((prev) => ({ ...prev, note: e.target.value }))
-                      }
-                    />
-                  </div>
-
-                  {/* Submission alerts */}
-                  {submitSuccess && (
-                    <div className="alert-success">
-                      <span>{submitSuccess}</span>
+                    <div className="form-action-row">
                       <button
                         type="button"
-                        className="btn-link"
-                        onClick={() => navigate("/dat-phong?tab=my-bookings")}
+                        className="btn-outline full-width"
+                        onClick={() => searchRooms()}
+                        disabled={isSearchingRooms}
                       >
-                        Xem trong danh sách đặt phòng của tôi →
+                        {isSearchingRooms ? (
+                          <span>Đang tìm kiếm phòng trống...</span>
+                        ) : (
+                          <span>Tìm phòng trống cho khung giờ này</span>
+                        )}
                       </button>
                     </div>
-                  )}
 
-                  {submitError && (
-                    <div className="alert-error">
-                      <InfoIcon size={18} />
-                      <span>{submitError}</span>
+                    <hr className="form-divider" />
+
+                    {/* Step 2: Activity Details */}
+                    <div className="form-step-title">
+                      <span className="step-num">2</span>
+                      <h3>Thông tin hoạt động</h3>
                     </div>
-                  )}
 
-                  {errors.rooms && (
-                    <div className="alert-error">
-                      <InfoIcon size={18} />
-                      <span>{errors.rooms}</span>
+                    <div className="form-group">
+                      <label className="form-label" htmlFor="activity-name">
+                        Tên hoạt động / Sự kiện: <span className="req">*</span>
+                      </label>
+                      <input
+                        id="activity-name"
+                        type="text"
+                        className={`form-input ${errors.activityName ? "input-error" : ""
+                          }`}
+                        placeholder="VD: Học bù môn Lập trình Web, Họp CLB Tin học..."
+                        value={form.activityName}
+                        onChange={(e) =>
+                          setForm((prev) => ({
+                            ...prev,
+                            activityName: e.target.value,
+                          }))
+                        }
+                      />
+                      {errors.activityName && (
+                        <span className="err-text">{errors.activityName}</span>
+                      )}
                     </div>
-                  )}
 
-                  <button
-                    type="submit"
-                    className="btn-primary-block"
-                    disabled={
-                      isSubmitting ||
-                      selectedRoomIds.length === 0 ||
-                      myEligibility?.hasActiveRestriction
-                    }
-                    style={
-                      myEligibility?.hasActiveRestriction
-                        ? {
+                    <div className="form-group">
+                      <label className="form-label" htmlFor="guest-count">
+                        Số lượng người tham gia dự kiến:{" "}
+                        <span className="req">*</span>
+                      </label>
+                      <input
+                        id="guest-count"
+                        type="number"
+                        min={1}
+                        max={maxGuestCapacity}
+                        step={1}
+                        className={`form-input ${errors.guestCount ? "input-error" : ""
+                          }`}
+                        value={form.guestCount}
+                        onInvalid={(e) => {
+                          const el = e.currentTarget;
+                          el.setCustomValidity(
+                            el.validity.rangeOverflow
+                              ? `Số lượng người không hợp lệ (tối đa ${maxGuestCapacity} người).`
+                              : el.validity.rangeUnderflow
+                                ? "Số lượng người không hợp lệ (tối thiểu 1 người)."
+                                : "Số lượng người không hợp lệ."
+                          );
+                        }}
+                        onChange={(e) => {
+                          e.currentTarget.setCustomValidity("");
+                          setForm((prev) => ({
+                            ...prev,
+                            guestCount: Number(e.target.value),
+                          }));
+                        }}
+                      />
+                      {errors.guestCount && (
+                        <span className="err-text">{errors.guestCount}</span>
+                      )}
+                    </div>
+
+                    <div className="form-group">
+                      <label className="form-label" htmlFor="purpose">
+                        Mục đích sử dụng phòng: <span className="req">*</span>
+                      </label>
+                      <textarea
+                        id="purpose"
+                        rows={3}
+                        className={`form-textarea ${errors.purpose ? "input-error" : ""
+                          }`}
+                        placeholder="Ghi rõ lý do và nội dung sử dụng phòng..."
+                        value={form.purpose}
+                        onChange={(e) =>
+                          setForm((prev) => ({
+                            ...prev,
+                            purpose: e.target.value,
+                          }))
+                        }
+                      ></textarea>
+                      {errors.purpose && (
+                        <span className="err-text">{errors.purpose}</span>
+                      )}
+                    </div>
+
+                    <div className="form-group">
+                      <label className="form-label" htmlFor="note">
+                        Ghi chú / Yêu cầu thiết bị đi kèm:
+                      </label>
+                      <input
+                        id="note"
+                        type="text"
+                        className="form-input"
+                        placeholder="VD: Cần sử dụng máy chiếu và micro không dây..."
+                        value={form.note}
+                        onChange={(e) =>
+                          setForm((prev) => ({ ...prev, note: e.target.value }))
+                        }
+                      />
+                    </div>
+
+                    {/* Submission alerts */}
+                    {submitSuccess && (
+                      <div className="alert-success">
+                        <span>{submitSuccess}</span>
+                        <button
+                          type="button"
+                          className="btn-link"
+                          onClick={() => navigate("/dat-phong?tab=my-bookings")}
+                        >
+                          Xem trong danh sách đặt phòng của tôi →
+                        </button>
+                      </div>
+                    )}
+
+                    {submitError && (
+                      <div className="alert-error">
+                        <InfoIcon size={18} />
+                        <span>{submitError}</span>
+                      </div>
+                    )}
+
+                    {errors.rooms && (
+                      <div className="alert-error">
+                        <InfoIcon size={18} />
+                        <span>{errors.rooms}</span>
+                      </div>
+                    )}
+
+                    <button
+                      type="submit"
+                      className="btn-primary-block"
+                      disabled={
+                        isSubmitting ||
+                        selectedRoomIds.length === 0 ||
+                        myEligibility?.hasActiveRestriction
+                      }
+                      style={
+                        myEligibility?.hasActiveRestriction
+                          ? {
                             background: "#dc2626",
                             borderColor: "#dc2626",
                             cursor: "not-allowed",
                           }
-                        : undefined
-                    }
-                  >
-                    {isSubmitting ? (
-                      <span>Đang xử lý gửi yêu cầu...</span>
-                    ) : myEligibility?.hasActiveRestriction ? (
-                      <span
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "6px",
-                        }}
-                      >
-                        <BanIcon size={16} /> Tài khoản đang bị cấm mượn phòng
+                          : undefined
+                      }
+                    >
+                      {isSubmitting ? (
+                        <span>Đang xử lý gửi yêu cầu...</span>
+                      ) : myEligibility?.hasActiveRestriction ? (
+                        <span
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "6px",
+                          }}
+                        >
+                          <BanIcon size={16} /> Tài khoản đang bị cấm mượn phòng
+                        </span>
+                      ) : (
+                        <span>Gửi yêu cầu</span>
+                      )}
+                    </button>
+                  </form>
+                </div>
+
+                {/* Right Column: Available Rooms Selection */}
+                <div className="booking-rooms-col">
+                  <div className="rooms-picker-card">
+                    <div className="rooms-picker-header">
+                      <div>
+                        <h3>Phòng trống khả dụng</h3>
+                        <p>
+                          Ngày{" "}
+                          <strong>{formatVietnameseDate(form.date)}</strong> •{" "}
+                          {form.bookingMode === "period"
+                            ? `${selectedStartPeriod ? formatPeriodLabel(selectedStartPeriod) : "Tiết đầu"} → ${selectedEndPeriod ? formatPeriodLabel(selectedEndPeriod) : "Tiết cuối"}`
+                            : `${form.startTime} — ${form.endTime} • ${isStudent ? "Thư viện" : timeScopeLabel
+                            }`}
+                        </p>
+                      </div>
+                      <span className="rooms-count-pill">
+                        {scopedAvailableRooms.length} phòng khả dụng
                       </span>
-                    ) : (
-                      <span>Gửi yêu cầu</span>
+                    </div>
+
+                    {isSearchingRooms && (
+                      <div className="room-state-box">
+                        <div className="spinner"></div>
+                        <span>Đang kiểm tra phòng trống...</span>
+                      </div>
                     )}
-                  </button>
-                </form>
-              </div>
 
-              {/* Right Column: Available Rooms Selection */}
-              <div className="booking-rooms-col">
-                <div className="rooms-picker-card">
-                  <div className="rooms-picker-header">
-                    <div>
-                      <h3>Phòng trống khả dụng</h3>
-                      <p>
-                        Ngày{" "}
-                        <strong>{formatVietnameseDate(form.date)}</strong> •{" "}
-                        {form.bookingMode === "period"
-                          ? `${selectedStartPeriod ? formatPeriodLabel(selectedStartPeriod) : "Tiết đầu"} → ${selectedEndPeriod ? formatPeriodLabel(selectedEndPeriod) : "Tiết cuối"}`
-                          : `${form.startTime} — ${form.endTime} • ${
-                              isStudent ? "Thư viện" : timeScopeLabel
-                            }`}
-                      </p>
-                    </div>
-                    <span className="rooms-count-pill">
-                      {scopedAvailableRooms.length} phòng khả dụng
-                    </span>
-                  </div>
+                    {!isSearchingRooms && scopedAvailableRooms.length === 0 && hasSearched && (
+                      <div className="room-empty-card">
+                        <InfoIcon size={32} />
+                        <h4>Không tìm thấy phòng trống phù hợp</h4>
+                        <p>
+                          {submitError
+                            ? submitError
+                            : isStudent
+                              ? `Phòng học nhóm và phòng thuyết trình trong khung giờ này đã có lịch hoặc đang bảo trì. Bạn vui lòng chọn khung giờ khác trong ${activeLibraryOpenTime} – ${activeLibraryCloseTime}.`
+                              : form.bookingMode === "time"
+                                ? timeRoomScope === "hall"
+                                  ? "Phòng hội thảo đã có lịch trong khung giờ này. Bạn vui lòng chọn khung giờ khác."
+                                  : timeRoomScope === "library"
+                                    ? "Phòng học nhóm và phòng thuyết trình đã có lịch trong khung giờ này. Bạn vui lòng chọn khung giờ khác."
+                                    : "Tất cả phòng đặt theo khung giờ đã có lịch. Bạn vui lòng chọn ngày hoặc khung giờ khác."
+                                : "Tất cả các phòng trong khung giờ này đã có lịch đặt hoặc đang bảo trì. Bạn vui lòng chọn ngày hoặc khung giờ khác."}
+                        </p>
+                      </div>
+                    )}
 
-                  {isSearchingRooms && (
-                    <div className="room-state-box">
-                      <div className="spinner"></div>
-                      <span>Đang kiểm tra phòng trống...</span>
-                    </div>
-                  )}
+                    {availableRoomGroups.length > 0 && (
+                      <div className="room-type-groups">
+                        {availableRoomGroups.map((group) => {
+                          const isOpen = expandedRoomTypes.includes(
+                            group.roomTypeId
+                          );
+                          const selectedInGroup = group.rooms.filter((room) =>
+                            selectedRoomIds.includes(room.roomId)
+                          ).length;
+                          const buildingGroups = groupAvailableRoomsByBuilding(
+                            group.rooms
+                          );
+                          const selectedBuilding =
+                            buildingGroups.find(
+                              (building) =>
+                                building.building ===
+                                activeRoomBuilding[group.roomTypeId]
+                            ) ?? buildingGroups[0];
+                          const selectedFloor =
+                            selectedBuilding?.floors.find(
+                              (floor) =>
+                                floor.floor === activeRoomFloor[group.roomTypeId]
+                            ) ?? selectedBuilding?.floors[0];
 
-                  {!isSearchingRooms && scopedAvailableRooms.length === 0 && hasSearched && (
-                    <div className="room-empty-card">
-                      <InfoIcon size={32} />
-                      <h4>Không tìm thấy phòng trống phù hợp</h4>
-                      <p>
-                        {submitError
-                          ? submitError
-                          : isStudent
-                          ? "Phòng học nhóm và phòng thuyết trình trong khung giờ này đã có lịch hoặc đang bảo trì. Bạn vui lòng chọn khung giờ khác trong 07:00 – 20:00."
-                          : form.bookingMode === "time"
-                            ? timeRoomScope === "hall"
-                              ? "Phòng hội thảo đã có lịch trong khung giờ này. Bạn vui lòng chọn khung giờ khác."
-                              : timeRoomScope === "library"
-                                ? "Phòng học nhóm và phòng thuyết trình đã có lịch trong khung giờ này. Bạn vui lòng chọn khung giờ khác."
-                                : "Tất cả phòng đặt theo khung giờ đã có lịch. Bạn vui lòng chọn ngày hoặc khung giờ khác."
-                            : "Tất cả các phòng trong khung giờ này đã có lịch đặt hoặc đang bảo trì. Bạn vui lòng chọn ngày hoặc khung giờ khác."}
-                      </p>
-                    </div>
-                  )}
-
-                  {availableRoomGroups.length > 0 && (
-                    <div className="room-type-groups">
-                      {availableRoomGroups.map((group) => {
-                        const isOpen = expandedRoomTypes.includes(
-                          group.roomTypeId
-                        );
-                        const selectedInGroup = group.rooms.filter((room) =>
-                          selectedRoomIds.includes(room.roomId)
-                        ).length;
-                        const buildingGroups = groupAvailableRoomsByBuilding(
-                          group.rooms
-                        );
-                        const selectedBuilding =
-                          buildingGroups.find(
-                            (building) =>
-                              building.building ===
-                              activeRoomBuilding[group.roomTypeId]
-                          ) ?? buildingGroups[0];
-                        const selectedFloor =
-                          selectedBuilding?.floors.find(
-                            (floor) =>
-                              floor.floor === activeRoomFloor[group.roomTypeId]
-                          ) ?? selectedBuilding?.floors[0];
-
-                        return (
-                          <section
-                            key={group.roomTypeId}
-                            className={`room-type-group ${
-                              isOpen ? "is-open" : ""
-                            }`}
-                          >
-                            <button
-                              type="button"
-                              className="room-type-group-head"
-                              onClick={() =>
-                                toggleRoomType(group.roomTypeId)
-                              }
-                              aria-expanded={isOpen}
-                            >
-                              <span className="room-type-group-icon">
-                                <UsersIcon size={17} />
-                              </span>
-                              <span className="room-type-group-main">
-                                <strong>{group.roomTypeName}</strong>
-                                <small>
-                                  {group.rooms.length} phòng •{" "}
-                                  {groupCapacityLabel(group)} •{" "}
-                                  {groupLocationLabel(group)}
-                                </small>
-                              </span>
-                              {selectedInGroup > 0 && (
-                                <span className="room-type-selected-pill">
-                                  Đã chọn {selectedInGroup}
-                                </span>
-                              )}
-                              <ChevronRightIcon
-                                size={18}
-                                className={`room-type-chevron ${
-                                  isOpen ? "is-open" : ""
+                          return (
+                            <section
+                              key={group.roomTypeId}
+                              className={`room-type-group ${isOpen ? "is-open" : ""
                                 }`}
-                              />
-                            </button>
+                            >
+                              <button
+                                type="button"
+                                className="room-type-group-head"
+                                onClick={() =>
+                                  toggleRoomType(group.roomTypeId)
+                                }
+                                aria-expanded={isOpen}
+                              >
+                                <span className="room-type-group-icon">
+                                  <UsersIcon size={17} />
+                                </span>
+                                <span className="room-type-group-main">
+                                  <strong>{group.roomTypeName}</strong>
+                                  <small>
+                                    {group.rooms.length} phòng •{" "}
+                                    {groupCapacityLabel(group)} •{" "}
+                                    {groupLocationLabel(group)}
+                                  </small>
+                                </span>
+                                {selectedInGroup > 0 && (
+                                  <span className="room-type-selected-pill">
+                                    Đã chọn {selectedInGroup}
+                                  </span>
+                                )}
+                                <ChevronRightIcon
+                                  size={18}
+                                  className={`room-type-chevron ${isOpen ? "is-open" : ""
+                                    }`}
+                                />
+                              </button>
 
-                            {isOpen && selectedBuilding && selectedFloor && (
-                              <div className="room-browser">
-                                {buildingGroups.length > 1 ? (
+                              {isOpen && selectedBuilding && selectedFloor && (
+                                <div className="room-browser">
+                                  {buildingGroups.length > 1 ? (
+                                    <div
+                                      className="room-building-tabs"
+                                      role="tablist"
+                                      aria-label="Chọn tòa nhà"
+                                    >
+                                      {buildingGroups.map((building) => {
+                                        const isActive =
+                                          building.building ===
+                                          selectedBuilding.building;
+                                        return (
+                                          <button
+                                            key={building.building}
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={isActive}
+                                            className={`room-building-tab ${isActive ? "active" : ""
+                                              }`}
+                                            onClick={() =>
+                                              setActiveRoomBuilding((prev) => ({
+                                                ...prev,
+                                                [group.roomTypeId]:
+                                                  building.building,
+                                              }))
+                                            }
+                                          >
+                                            <span>
+                                              {roomBuildingLabel(
+                                                building.building
+                                              )}
+                                            </span>
+                                            <small>
+                                              {building.rooms.length} phòng
+                                            </small>
+                                          </button>
+                                        );
+                                      })}
+                                    </div>
+                                  ) : (
+                                    <div className="room-single-location">
+                                      {roomBuildingLabel(selectedBuilding.building)}
+                                    </div>
+                                  )}
+
                                   <div
-                                    className="room-building-tabs"
+                                    className="room-floor-tabs"
                                     role="tablist"
-                                    aria-label="Chọn tòa nhà"
+                                    aria-label="Chọn tầng"
                                   >
-                                    {buildingGroups.map((building) => {
+                                    {selectedBuilding.floors.map((floor) => {
                                       const isActive =
-                                        building.building ===
-                                        selectedBuilding.building;
+                                        floor.floor === selectedFloor.floor;
                                       return (
                                         <button
-                                          key={building.building}
+                                          key={floor.floor}
                                           type="button"
                                           role="tab"
                                           aria-selected={isActive}
-                                          className={`room-building-tab ${
-                                            isActive ? "active" : ""
-                                          }`}
+                                          className={`room-floor-tab ${isActive ? "active" : ""
+                                            }`}
                                           onClick={() =>
-                                            setActiveRoomBuilding((prev) => ({
+                                            setActiveRoomFloor((prev) => ({
                                               ...prev,
-                                              [group.roomTypeId]:
-                                                building.building,
+                                              [group.roomTypeId]: floor.floor,
                                             }))
                                           }
                                         >
                                           <span>
-                                            {roomBuildingLabel(
-                                              building.building
-                                            )}
+                                            {roomFloorLabel(floor.floor)}
                                           </span>
-                                          <small>
-                                            {building.rooms.length} phòng
-                                          </small>
+                                          <small>{floor.rooms.length}</small>
                                         </button>
                                       );
                                     })}
                                   </div>
-                                ) : (
-                                  <div className="room-single-location">
-                                    {roomBuildingLabel(selectedBuilding.building)}
+
+                                  <div className="room-tile-grid">
+                                    {selectedFloor.rooms.map((room) => {
+                                      const isSelected =
+                                        selectedRoomIds.includes(room.roomId);
+                                      return (
+                                        <div
+                                          key={room.roomId}
+                                          className={`room-tile ${isSelected ? "is-selected" : ""
+                                            }`}
+                                        >
+                                          <button
+                                            type="button"
+                                            className="room-tile-select"
+                                            onClick={() =>
+                                              toggleRoom(room.roomId)
+                                            }
+                                            aria-pressed={isSelected}
+                                            title={`${room.roomName} • ${room.capacity} chỗ`}
+                                          >
+                                            <span className="room-tile-head">
+                                              <span className="room-code-tag">
+                                                {room.roomCode}
+                                              </span>
+                                              <span className="room-tile-capacity">
+                                                {room.capacity} chỗ
+                                              </span>
+                                            </span>
+                                            <span className="room-tile-name">
+                                              {room.roomName}
+                                            </span>
+                                            <span className="room-tile-check">
+                                              {isSelected
+                                                ? "Đã chọn"
+                                                : "Chọn phòng"}
+                                            </span>
+                                          </button>
+                                          <button
+                                            type="button"
+                                            className="room-tile-schedule"
+                                            onClick={() =>
+                                              navigate(
+                                                `/lich-phong?roomId=${room.roomId}&date=${form.date}`
+                                              )
+                                            }
+                                            title={`Xem lịch ${room.roomCode}`}
+                                          >
+                                            Lịch
+                                          </button>
+                                        </div>
+                                      );
+                                    })}
                                   </div>
-                                )}
-
-                                <div
-                                  className="room-floor-tabs"
-                                  role="tablist"
-                                  aria-label="Chọn tầng"
-                                >
-                                  {selectedBuilding.floors.map((floor) => {
-                                    const isActive =
-                                      floor.floor === selectedFloor.floor;
-                                    return (
-                                      <button
-                                        key={floor.floor}
-                                        type="button"
-                                        role="tab"
-                                        aria-selected={isActive}
-                                        className={`room-floor-tab ${
-                                          isActive ? "active" : ""
-                                        }`}
-                                        onClick={() =>
-                                          setActiveRoomFloor((prev) => ({
-                                            ...prev,
-                                            [group.roomTypeId]: floor.floor,
-                                          }))
-                                        }
-                                      >
-                                        <span>
-                                          {roomFloorLabel(floor.floor)}
-                                        </span>
-                                        <small>{floor.rooms.length}</small>
-                                      </button>
-                                    );
-                                  })}
                                 </div>
-
-                                <div className="room-tile-grid">
-                                  {selectedFloor.rooms.map((room) => {
-                                    const isSelected =
-                                      selectedRoomIds.includes(room.roomId);
-                                    return (
-                                      <div
-                                        key={room.roomId}
-                                        className={`room-tile ${
-                                          isSelected ? "is-selected" : ""
-                                        }`}
-                                      >
-                                        <button
-                                          type="button"
-                                          className="room-tile-select"
-                                          onClick={() =>
-                                            toggleRoom(room.roomId)
-                                          }
-                                          aria-pressed={isSelected}
-                                          title={`${room.roomName} • ${room.capacity} chỗ`}
-                                        >
-                                          <span className="room-tile-head">
-                                            <span className="room-code-tag">
-                                              {room.roomCode}
-                                            </span>
-                                            <span className="room-tile-capacity">
-                                              {room.capacity} chỗ
-                                            </span>
-                                          </span>
-                                          <span className="room-tile-name">
-                                            {room.roomName}
-                                          </span>
-                                          <span className="room-tile-check">
-                                            {isSelected
-                                              ? "Đã chọn"
-                                              : "Chọn phòng"}
-                                          </span>
-                                        </button>
-                                        <button
-                                          type="button"
-                                          className="room-tile-schedule"
-                                          onClick={() =>
-                                            navigate(
-                                              `/lich-phong?roomId=${room.roomId}&date=${form.date}`
-                                            )
-                                          }
-                                          title={`Xem lịch ${room.roomCode}`}
-                                        >
-                                          Lịch
-                                        </button>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                            )}
-                          </section>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {/* Summary of Selected Rooms */}
-                  {selectedRoomsList.length > 0 && (
-                    <div className="selected-rooms-summary">
-                      <h4>
-                        Phòng đã chọn ({selectedRoomsList.length}):
-                      </h4>
-                      <div className="selected-chips">
-                        {selectedRoomsList.map((r) => (
-                          <span key={r.roomId} className="room-chip">
-                            <strong>{r.roomCode}</strong> — {r.roomName} ({r.capacity} chỗ)
-                            <button
-                              type="button"
-                              onClick={() => toggleRoom(r.roomId)}
-                              className="chip-remove-btn"
-                              title="Bỏ chọn"
-                            >
-                              <XIcon size={12} />
-                            </button>
-                          </span>
-                        ))}
+                              )}
+                            </section>
+                          );
+                        })}
                       </div>
-                    </div>
-                  )}
+                    )}
+
+                    {/* Summary of Selected Rooms */}
+                    {selectedRoomsList.length > 0 && (
+                      <div className="selected-rooms-summary">
+                        <h4>
+                          Phòng đã chọn ({selectedRoomsList.length}):
+                        </h4>
+                        <div className="selected-chips">
+                          {selectedRoomsList.map((r) => (
+                            <span key={r.roomId} className="room-chip">
+                              <strong>{r.roomCode}</strong> — {r.roomName} ({r.capacity} chỗ)
+                              <button
+                                type="button"
+                                onClick={() => toggleRoom(r.roomId)}
+                                className="chip-remove-btn"
+                                title="Bỏ chọn"
+                              >
+                                <XIcon size={12} />
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
-          </>
-        )}
+            </>
+          )}
 
           {/* TAB 2: MY BOOKINGS HISTORY & ROOM USAGE */}
           {activeTab === "my-bookings" && (
@@ -2643,7 +2647,7 @@ export default function BookingPage() {
               <div className="section-head-bar">
                 <div>
                   <h2>Lịch sử đăng ký sử dụng phòng & Nhận phòng</h2>
-                  <p>Theo dõi tiến độ duyệt và thực hiện Check-in / Trả phòng</p>
+                  <p>Theo dõi tiến độ duyệt và thực hiện Nhận phòng / Trả phòng</p>
                 </div>
                 <button
                   type="button"
@@ -2678,7 +2682,7 @@ export default function BookingPage() {
                     </span>
                   </div>
                   <p className="user-checkin-hero-desc">
-                    Khi đến phòng đã được duyệt, bạn có thể nhập mã nhận phòng (HUIT-xxxxx) hoặc bấm nút Check-in bên dưới để bắt đầu sử dụng phòng ngay.
+                    Khi đến phòng đã được duyệt, bạn có thể nhập mã nhận phòng (HUIT-xxxxx) hoặc bấm nút nhận phòng bên dưới để bắt đầu sử dụng phòng ngay.
                   </p>
                 </div>
                 <form
@@ -2759,9 +2763,8 @@ export default function BookingPage() {
                         <button
                           key={preset.value}
                           type="button"
-                          className={`user-bookings-date-chip ${
-                            historyDateFilter === preset.value ? "active" : ""
-                          }`}
+                          className={`user-bookings-date-chip ${historyDateFilter === preset.value ? "active" : ""
+                            }`}
                           onClick={() => handleDateFilterChange(preset.value)}
                         >
                           {preset.label}
@@ -2770,9 +2773,8 @@ export default function BookingPage() {
                     </div>
 
                     <div
-                      className={`user-bookings-date-custom ${
-                        historyDateFilter === "custom" ? "is-active" : ""
-                      }`}
+                      className={`user-bookings-date-custom ${historyDateFilter === "custom" ? "is-active" : ""
+                        }`}
                     >
                       <span className="user-bookings-date-custom-label">
                         Khoảng ngày
@@ -2882,8 +2884,8 @@ export default function BookingPage() {
                       <p>
                         {historyDateRange
                           ? `Không có yêu cầu phù hợp với khoảng ngày ${formatDdMmYyyy(
-                              historyDateRange.from
-                            )} – ${formatDdMmYyyy(historyDateRange.to)}.`
+                            historyDateRange.from
+                          )} – ${formatDdMmYyyy(historyDateRange.to)}.`
                           : "Không tìm thấy lịch đặt phòng nào phù hợp với bộ lọc."}
                       </p>
                       {historyDateRange && (
@@ -3009,39 +3011,22 @@ export default function BookingPage() {
                                     return (
                                       <>
                                         <div className="table-actions-group">
-                                          {item.canCancel && (
+                                          {item.isApproved && (
                                             <button
                                               type="button"
                                               className="btn-table-checkin"
                                               disabled={
-                                                directCheckingInId === item.detail.id ||
-                                                checkingInBookingId === item.booking.id ||
-                                                (checkInInfo !== null && checkInInfo.state !== "open")
+                                                checkInInfo !== null && checkInInfo.state !== "open"
                                               }
-                                              onClick={() => {
-                                                if (item.detail.roomId > 0) {
-                                                  handleDirectCheckIn(item.detail, item.session);
-                                                } else {
-                                                  handleCheckInBooking(item.booking);
-                                                }
-                                              }}
+                                              onClick={() => openCheckInModal(item.detail, item.booking, item.session)}
                                               title={
                                                 checkInInfo && checkInInfo.state !== "open"
                                                   ? checkInInfo.message
-                                                  : "Xác nhận nhận phòng ngay"
+                                                  : "Nhập mã nhận phòng để xác nhận nhận phòng"
                                               }
                                             >
-                                              {directCheckingInId === item.detail.id ? (
-                                                <>
-                                                  <HourglassIcon size={13} />
-                                                  <span>Đang nhận...</span>
-                                                </>
-                                              ) : (
-                                                <>
-                                                  <ZapIcon size={13} />
-                                                  <span>Nhận phòng</span>
-                                                </>
-                                              )}
+                                              <ZapIcon size={13} />
+                                              <span>Nhận phòng</span>
                                             </button>
                                           )}
 
@@ -3057,7 +3042,7 @@ export default function BookingPage() {
                                             </button>
                                           )}
 
-                                          {item.isCancelExpired && (
+                                          {item.isCancelExpired && checkInInfo?.state !== "open" && (
                                             <span className="cancel-deadline-note">
                                               Đã quá hạn hủy trực tuyến — liên hệ quản lý thư viện
                                             </span>
@@ -3082,40 +3067,40 @@ export default function BookingPage() {
                                               style={{ top: rowMenu.top, left: rowMenu.left }}
                                               role="menu"
                                             >
+                                              {item.isApproved && (
+                                                <button
+                                                  type="button"
+                                                  role="menuitem"
+                                                  className="row-actions-menu-item"
+                                                  onClick={() => {
+                                                    closeMenu();
+                                                    openCheckInModal(item.detail, item.booking, item.session);
+                                                  }}
+                                                >
+                                                  <InfoIcon size={14} />
+                                                  <span>Chi tiết nhận phòng</span>
+                                                </button>
+                                              )}
                                               {item.canCancel && (
-                                                <>
-                                                  <button
-                                                    type="button"
-                                                    role="menuitem"
-                                                    className="row-actions-menu-item"
-                                                    onClick={() => {
-                                                      closeMenu();
-                                                      openCheckInModal(item.detail, item.booking, item.session);
-                                                    }}
-                                                  >
-                                                    <InfoIcon size={14} />
-                                                    <span>Chi tiết nhận phòng</span>
-                                                  </button>
-                                                  <button
-                                                    type="button"
-                                                    role="menuitem"
-                                                    className="row-actions-menu-item danger"
-                                                    onClick={() => {
-                                                      closeMenu();
-                                                      openCancelForm(
-                                                        item.booking,
-                                                        item.detail.roomId > 0 ? item.detail : undefined
-                                                      );
-                                                    }}
-                                                  >
-                                                    <BanIcon size={14} />
-                                                    <span>
-                                                      {(item.booking.details?.length ?? 0) > 1
-                                                        ? "Hủy phòng này"
-                                                        : "Hủy đặt phòng"}
-                                                    </span>
-                                                  </button>
-                                                </>
+                                                <button
+                                                  type="button"
+                                                  role="menuitem"
+                                                  className="row-actions-menu-item danger"
+                                                  onClick={() => {
+                                                    closeMenu();
+                                                    openCancelForm(
+                                                      item.booking,
+                                                      item.detail.roomId > 0 ? item.detail : undefined
+                                                    );
+                                                  }}
+                                                >
+                                                  <BanIcon size={14} />
+                                                  <span>
+                                                    {(item.booking.details?.length ?? 0) > 1
+                                                      ? "Hủy phòng này"
+                                                      : "Hủy đặt phòng"}
+                                                  </span>
+                                                </button>
                                               )}
 
                                               {item.isInUse && (
@@ -3253,13 +3238,13 @@ export default function BookingPage() {
                     </div>
                     {!viewingDetailItem.hideConfirmationCode &&
                       viewingDetailItem.session?.confirmationCode && (
-                      <div className="user-modal-summary-row">
-                        <span>Mã nhận phòng:</span>
-                        <strong className="text-primary">
-                          {viewingDetailItem.session.confirmationCode}
-                        </strong>
-                      </div>
-                    )}
+                        <div className="user-modal-summary-row">
+                          <span>Mã nhận phòng:</span>
+                          <strong className="text-primary">
+                            {viewingDetailItem.session.confirmationCode}
+                          </strong>
+                        </div>
+                      )}
                     {viewingDetailItem.session?.actualCheckIn && (
                       <div className="user-modal-summary-row">
                         <span>Nhận phòng lúc:</span>
@@ -3320,6 +3305,26 @@ export default function BookingPage() {
                       Đã quá hạn hủy trực tuyến — liên hệ quản lý thư viện
                     </span>
                   )}
+                  {viewingDetailItem.isApproved && (() => {
+                    const modalCheckIn = viewingDetailItem.booking.checkInWindow?.startAt
+                      ? evaluateCheckInWindow(viewingDetailItem.booking.checkInWindow.startAt, nowWithOffset)
+                      : null;
+                    if (modalCheckIn && modalCheckIn.state !== "open") return null;
+                    return (
+                      <button
+                        type="button"
+                        className="btn-table-checkin"
+                        onClick={() => {
+                          const target = viewingDetailItem;
+                          setViewingDetailItem(null);
+                          openCheckInModal(target.detail, target.booking, target.session);
+                        }}
+                      >
+                        <ZapIcon size={13} />
+                        <span>Nhận phòng</span>
+                      </button>
+                    );
+                  })()}
                   {viewingDetailItem.canCancel && (
                     <button
                       type="button"
@@ -3365,11 +3370,10 @@ export default function BookingPage() {
                     <h3 style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}>
                       <BanIcon size={18} />
                       {cancelFormDetail
-                        ? `Hủy phòng ${
-                            cancelFormDetail.roomCode
-                              ? `[${cancelFormDetail.roomCode}] `
-                              : ""
-                          }${cancelFormDetail.roomName || `#${cancelFormDetail.roomId}`} (đơn #${cancelFormBooking.id})`
+                        ? `Hủy phòng ${cancelFormDetail.roomCode
+                          ? `[${cancelFormDetail.roomCode}] `
+                          : ""
+                        }${cancelFormDetail.roomName || `#${cancelFormDetail.roomId}`} (đơn #${cancelFormBooking.id})`
                         : `Hủy đặt phòng #${cancelFormBooking.id}`}
                     </h3>
                     <span className="modal-subtitle">
@@ -3395,14 +3399,13 @@ export default function BookingPage() {
                       <span>{cancelFormDetail ? "Phòng cần hủy:" : "Phòng đã đặt:"}</span>
                       <strong>
                         {cancelFormDetail
-                          ? `${
-                              cancelFormDetail.roomCode
-                                ? `[${cancelFormDetail.roomCode}] `
-                                : ""
-                            }${cancelFormDetail.roomName || "—"}`
+                          ? `${cancelFormDetail.roomCode
+                            ? `[${cancelFormDetail.roomCode}] `
+                            : ""
+                          }${cancelFormDetail.roomName || "—"}`
                           : (cancelFormBooking.details || [])
-                              .map((d) => d.roomCode || `#${d.roomId}`)
-                              .join(", ") || "—"}
+                            .map((d) => d.roomCode || `#${d.roomId}`)
+                            .join(", ") || "—"}
                       </strong>
                     </div>
                     {(cancelFormDetail || cancelFormBooking.details?.[0]) && (
@@ -3440,9 +3443,8 @@ export default function BookingPage() {
                       {CANCEL_REASON_OPTIONS.map((option) => (
                         <label
                           key={option.code}
-                          className={`cancel-reason-option ${
-                            cancelReasonCode === option.code ? "selected" : ""
-                          }`}
+                          className={`cancel-reason-option ${cancelReasonCode === option.code ? "selected" : ""
+                            }`}
                         >
                           <input
                             type="radio"
@@ -3544,14 +3546,26 @@ export default function BookingPage() {
                       <span>Thời gian:</span>
                       <strong>{formatDetailTimeRange(selectedDetailItem.detail)}</strong>
                     </div>
-                    {!selectedDetailItem.hideConfirmationCode &&
-                      selectedDetailItem.session?.confirmationCode && (
-                      <div className="user-modal-summary-row">
-                        <span>Mã nhận phòng:</span>
-                        <strong className="text-primary">
-                          {selectedDetailItem.session.confirmationCode}
-                        </strong>
-                      </div>
+                  </div>
+
+                  <div className="form-group" style={{ marginBottom: "14px" }}>
+                    <label className="form-label" htmlFor="checkin-confirmation-code">
+                      Mã nhận phòng: <span className="req">*</span>
+                    </label>
+                    <input
+                      id="checkin-confirmation-code"
+                      type="text"
+                      className={`form-input ${checkInCodeError ? "input-error" : ""}`}
+                      placeholder="Nhập mã nhận phòng (VD: HUIT-xxxxx)"
+                      value={checkInConfirmationCode}
+                      onChange={(e) => {
+                        setCheckInConfirmationCode(e.target.value.toUpperCase());
+                        if (checkInCodeError) setCheckInCodeError(null);
+                      }}
+                      autoFocus
+                    />
+                    {checkInCodeError && (
+                      <span className="err-text">{checkInCodeError}</span>
                     )}
                   </div>
 
@@ -3658,9 +3672,8 @@ export default function BookingPage() {
                       {INCIDENT_TITLE_OPTIONS.map((option) => (
                         <label
                           key={option}
-                          className={`cancel-reason-option ${
-                            incidentTitleCode === option ? "selected" : ""
-                          }`}
+                          className={`cancel-reason-option ${incidentTitleCode === option ? "selected" : ""
+                            }`}
                         >
                           <input
                             type="radio"
@@ -3790,6 +3803,17 @@ export default function BookingPage() {
                             setExtendQuickMinutes(null);
                           }}
                           minTime={getSessionEndTime(extendTarget.detail).endTime}
+                          maxTime={(() => {
+                            const closeTime = getLibraryDayConfig(
+                              libraryWorkingHours,
+                              getSessionEndTime(extendTarget.detail).dateKey
+                            ).closeTime;
+                            return isStudent
+                              ? closeTime
+                              : closeTime > "22:00"
+                                ? closeTime
+                                : "22:00";
+                          })()}
                           stepMinutes={15}
                         />
                       </div>

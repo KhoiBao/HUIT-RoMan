@@ -113,10 +113,10 @@ namespace HUIT_RoMan.API.Hubs
             // Gửi tin nhắn tức thời đến tất cả thành viên trong nhóm hội thoại
             await Clients.Group(groupName).SendAsync("ReceiveMessage", messageDto);
 
-            // Nếu người gửi là Sinh viên/Giảng viên (không phải staff), gửi chuông đến toàn bộ nhóm nhân sự trực ban
+            var convRes = await _chatService.GetConversationByIdAsync(conversationId, userId, true);
             if (!isStaff)
             {
-                var convRes = await _chatService.GetConversationByIdAsync(conversationId, userId, true);
+                // Nếu người gửi là Sinh viên/Giảng viên, gửi chuông đến toàn bộ nhóm nhân sự trực ban
                 if (convRes.Success && convRes.Data != null)
                 {
                     await Clients.Group(StaffGroupName).SendAsync("NewSupportMessage", new
@@ -125,6 +125,12 @@ namespace HUIT_RoMan.API.Hubs
                         Message = messageDto
                     });
                 }
+            }
+            else if (convRes.Success && convRes.Data != null)
+            {
+                // Khi cán bộ gửi qua Hub, gửi thêm tới nhóm riêng của người dùng và các tab cán bộ khác
+                await Clients.Group($"User_{convRes.Data.UserId}").SendAsync("ReceiveMessage", messageDto);
+                await Clients.Group(StaffGroupName).SendAsync("ReceiveMessage", messageDto);
             }
 
             return messageDto;
@@ -166,10 +172,13 @@ namespace HUIT_RoMan.API.Hubs
 
         private bool IsStaffUser()
         {
-            var role = GetUserRole();
-            return role.Equals("Admin", StringComparison.OrdinalIgnoreCase) ||
-                   role.Equals("Manager", StringComparison.OrdinalIgnoreCase) ||
-                   role.Equals("Employee", StringComparison.OrdinalIgnoreCase);
+            var role = GetUserRole().Trim().ToLowerInvariant();
+            return role == "admin" || role == "quan-tri" || role == "quản trị viên" ||
+                   role == "manager" || role == "quan-ly" || role == "quản lý" ||
+                   role == "quản lý đơn vị" || role == "quản lý phòng" ||
+                   role == "departmentmanager" || role == "department_manager" ||
+                   role == "employee" || role == "nhan-vien" || role == "nhan-su" ||
+                   role == "nhân viên" || role == "thủ thư";
         }
     }
 }

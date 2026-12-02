@@ -4,6 +4,11 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { isStudentBookableRoomType, isStudentRole } from "../lib/booking";
 import {
+  fetchLibraryWorkingHours,
+  getLibraryDayConfig,
+  type WorkingHourDay,
+} from "../lib/workingHours";
+import {
   CalendarIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -102,6 +107,7 @@ export default function SchedulePage() {
   const isStudent = isStudentRole(user?.role);
 
   const [periods, setPeriods] = useState<Period[]>([]);
+  const [libraryWorkingHours, setLibraryWorkingHours] = useState<WorkingHourDay[]>([]);
 
   const [selectedDate, setSelectedDate] = useState<string>(
     searchParams.get("date") || toISODateString(new Date())
@@ -310,8 +316,14 @@ export default function SchedulePage() {
 
     async function loadPeriods() {
       try {
-        const list = await fetchPeriodsApi();
-        if (!cancelled) setPeriods(list);
+        const [list, hours] = await Promise.all([
+          fetchPeriodsApi(),
+          fetchLibraryWorkingHours().catch(() => [] as WorkingHourDay[]),
+        ]);
+        if (!cancelled) {
+          setPeriods(list);
+          setLibraryWorkingHours(hours);
+        }
       } catch {
         if (!cancelled) setPeriods([]);
       }
@@ -465,9 +477,25 @@ export default function SchedulePage() {
   // khung giờ nào "đang diễn ra".
   const dayCurrentMinutes = isToday ? currentMinutes : isPastDate ? 24 * 60 : 0;
 
+  const selectedLibraryHours = useMemo(() => {
+    const cfg = getLibraryDayConfig(libraryWorkingHours, selectedDate);
+    return {
+      openMin: timeStringToMinutes(cfg.openTime) || MATRIX_TIMELINE_START_MIN,
+      closeMin: timeStringToMinutes(cfg.closeTime) || MATRIX_TIMELINE_END_MIN,
+      isClosed: cfg.isClosed,
+    };
+  }, [libraryWorkingHours, selectedDate]);
+
   const suggestedSlot = useMemo(
-    () => getSuggestedBookingSlot(selectedDate, todayKey, currentMinutes),
-    [selectedDate, todayKey, currentMinutes]
+    () =>
+      getSuggestedBookingSlot(
+        selectedDate,
+        todayKey,
+        currentMinutes,
+        selectedLibraryHours.openMin,
+        selectedLibraryHours.closeMin
+      ),
+    [selectedDate, todayKey, currentMinutes, selectedLibraryHours]
   );
 
   // 4. Bộ lọc
@@ -590,8 +618,8 @@ export default function SchedulePage() {
   }, [periods]);
 
   const dayWindowDefaults = useMemo(() => {
-    let startMin = MATRIX_TIMELINE_START_MIN;
-    let endMin = MATRIX_TIMELINE_END_MIN;
+    let startMin = Math.min(MATRIX_TIMELINE_START_MIN, selectedLibraryHours.openMin);
+    let endMin = Math.max(MATRIX_TIMELINE_END_MIN, selectedLibraryHours.closeMin);
     for (const room of filteredRooms) {
       if (!room.isBookingByPeriod || !room.roomTypeId) continue;
       const bounds = periodBoundsByRoomType.get(room.roomTypeId);
@@ -601,7 +629,7 @@ export default function SchedulePage() {
       endMin = Math.max(endMin, Math.ceil(bounds.endMin / 60) * 60);
     }
     return { startMin, endMin };
-  }, [filteredRooms, periodBoundsByRoomType]);
+  }, [filteredRooms, periodBoundsByRoomType, selectedLibraryHours]);
 
   const timelineWindow = useMemo(
     () =>
@@ -735,7 +763,7 @@ export default function SchedulePage() {
       endMin = Math.min(endMin, timelineWindow.endMin);
       if (!findPeriodRange(room, startMin, endMin)) return null;
     } else {
-      endMin = Math.min(endMin, MATRIX_TIMELINE_END_MIN, startMin + 120);
+      endMin = Math.min(endMin, selectedLibraryHours.closeMin, startMin + 120);
     }
     if (startMin >= endMin) return null;
 

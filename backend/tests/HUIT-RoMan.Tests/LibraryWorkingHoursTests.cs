@@ -127,5 +127,33 @@ namespace HUIT_RoMan.Tests
             Assert.NotNull(outOfRange);
             Assert.Contains("08:00 – 17:00", outOfRange);
         }
+
+        [Fact]
+        public void StudentBookingPolicy_ChoPhepSinhVienDatDen23hKhiCauHinhMoDen23h()
+        {
+            var week = Week();
+            week[(int)DayOfWeek.Thursday] = new WorkingDayConfig
+            {
+                OpenTime = new TimeSpan(7, 0, 0),
+                CloseTime = new TimeSpan(23, 0, 0),
+                IsClosed = false
+            };
+
+            var nowUtc = new DateTime(2026, 12, 1, 7, 0, 0, DateTimeKind.Utc); // 14:00 VN Thứ Ba
+            var startUtc = new DateTime(2026, 12, 3, 14, 0, 0, DateTimeKind.Utc); // 21:00 VN Thứ Năm
+            var endUtc = new DateTime(2026, 12, 3, 16, 0, 0, DateTimeKind.Utc);   // 23:00 VN Thứ Năm
+
+            var valid = HUIT_RoMan.Application.Modules.Booking.Services.StudentBookingPolicy.ValidateWindow(
+                startUtc, endUtc, nowUtc, week);
+            Assert.Null(valid);
+
+            // Thứ Sáu vẫn đóng cửa lúc 20:00 -> bị chặn nếu đặt 21:00 - 22:00
+            var fridayStartUtc = new DateTime(2026, 12, 4, 14, 0, 0, DateTimeKind.Utc);
+            var fridayEndUtc = new DateTime(2026, 12, 4, 15, 0, 0, DateTimeKind.Utc);
+            var invalid = HUIT_RoMan.Application.Modules.Booking.Services.StudentBookingPolicy.ValidateWindow(
+                fridayStartUtc, fridayEndUtc, nowUtc, week);
+            Assert.NotNull(invalid);
+            Assert.Contains("07:00 – 20:00", invalid);
+        }
     }
 }

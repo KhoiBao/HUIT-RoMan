@@ -3,6 +3,7 @@ using HUIT_RoMan.Application.Modules.Room.DTOs;
 using HUIT_RoMan.Application.Modules.Room.Services;
 using HUIT_RoMan.Application.Modules.Booking.DTOs;
 using HUIT_RoMan.Application.Modules.Booking.Services;
+using HUIT_RoMan.Application.Modules.WorkingHours.Services;
 using System.Linq;
 using HUIT_RoMan.Application.Common.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -19,19 +20,22 @@ namespace HUIT_RoMan.API.Controllers
         private readonly IBookingService _bookingService;
         private readonly IStoredProcedureService _storedProcedureService;
         private readonly ICurrentUserService _currentUser;
+        private readonly ILibraryWorkingHoursProvider? _workingHours;
 
         public RoomsController(
             IRoomService roomService, 
             IRoomEquipmentService roomEquipmentService, 
             IBookingService bookingService,
             IStoredProcedureService storedProcedureService,
-            ICurrentUserService currentUser)
+            ICurrentUserService currentUser,
+            ILibraryWorkingHoursProvider? workingHours = null)
         {
             _roomService = roomService;
             _roomEquipmentService = roomEquipmentService;
             _bookingService = bookingService;
             _storedProcedureService = storedProcedureService;
             _currentUser = currentUser;
+            _workingHours = workingHours;
         }
 
         [HttpGet]
@@ -223,10 +227,12 @@ namespace HUIT_RoMan.API.Controllers
                     });
                 }
 
+                var libraryWeek = _workingHours != null ? await _workingHours.GetWeekAsync() : null;
                 var windowError = StudentBookingPolicy.ValidateWindow(
                     windowStart,
                     windowEnd,
-                    System.DateTime.UtcNow);
+                    System.DateTime.UtcNow,
+                    libraryWeek);
 
                 if (windowError != null)
                 {

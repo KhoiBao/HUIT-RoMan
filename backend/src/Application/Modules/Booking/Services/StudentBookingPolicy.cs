@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using HUIT_RoMan.Application.Modules.WorkingHours.Services;
 
 namespace HUIT_RoMan.Application.Modules.Booking.Services
 {
@@ -49,12 +51,14 @@ namespace HUIT_RoMan.Application.Modules.Booking.Services
 
         /// <summary>
         /// Kiểm tra một lượt đặt phòng của sinh viên theo giờ UTC.
+        /// Ưu tiên giờ phục vụ thư viện do quản trị cấu hình; nếu chưa truyền thì dùng mặc định 07:00–20:00.
         /// Trả về thông báo lỗi, hoặc null nếu hợp lệ.
         /// </summary>
         public static string? ValidateWindow(
             DateTime startUtc,
             DateTime endUtc,
-            DateTime nowUtc)
+            DateTime nowUtc,
+            IReadOnlyDictionary<int, WorkingDayConfig>? libraryWeek = null)
         {
             var start = startUtc.ToUniversalTime();
             var end = endUtc.ToUniversalTime();
@@ -67,14 +71,28 @@ namespace HUIT_RoMan.Application.Modules.Booking.Services
             if (localStart.Date != localEnd.Date)
                 return "Mỗi lượt đặt phòng phải nằm trong cùng một ngày.";
 
-            if (localStart.DayOfWeek == DayOfWeek.Sunday)
-                return "Thư viện không phục vụ mượn phòng vào Chủ Nhật.";
+            var openTime = OpenTime;
+            var closeTime = CloseTime;
+            var isClosed = localStart.DayOfWeek == DayOfWeek.Sunday;
+            if (libraryWeek != null && libraryWeek.TryGetValue((int)localStart.DayOfWeek, out var dayConfig))
+            {
+                openTime = dayConfig.OpenTime;
+                closeTime = dayConfig.CloseTime;
+                isClosed = dayConfig.IsClosed;
+            }
+
+            if (isClosed)
+            {
+                return localStart.DayOfWeek == DayOfWeek.Sunday
+                    ? "Thư viện không phục vụ mượn phòng vào Chủ Nhật."
+                    : $"Thư viện không phục vụ mượn phòng vào {LibraryWorkingHoursProvider.GetWeekdayName(localStart.DayOfWeek)}.";
+            }
 
             if (start <= nowUtc.ToUniversalTime())
                 return "Không thể đặt thời gian đã qua trong ngày.";
 
-            if (localStart.TimeOfDay < OpenTime || localEnd.TimeOfDay > CloseTime)
-                return "Sinh viên chỉ có thể đặt phòng trong khung giờ 07:00 – 20:00.";
+            if (localStart.TimeOfDay < openTime || localEnd.TimeOfDay > closeTime)
+                return $"Sinh viên chỉ có thể đặt phòng trong khung giờ {openTime:hh\\:mm} – {closeTime:hh\\:mm}.";
 
             if (end - start > MaxDuration)
                 return "Sinh viên chỉ được đặt tối đa 2 giờ mỗi lượt.";

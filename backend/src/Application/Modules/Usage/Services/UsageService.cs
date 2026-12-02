@@ -293,18 +293,6 @@ namespace HUIT_RoMan.Application.Modules.Usage.Services
                     s => s.BookingDetail.Room.RoomType
                 );
             }
-            else if (!string.IsNullOrWhiteSpace(request.ConfirmationCode))
-            {
-                var code = request.ConfirmationCode.Trim().ToUpper();
-                session = await _usageRepo.FirstOrDefaultAsync(
-                    s => s.ConfirmationCode == code,
-                    s => s.User,
-                    s => s.BookingDetail,
-                    s => s.BookingDetail.Booking,
-                    s => s.BookingDetail.Room,
-                    s => s.BookingDetail.Room.RoomType
-                );
-            }
             else if (request.BookingDetailId.HasValue)
             {
                 session = await _usageRepo.FirstOrDefaultAsync(
@@ -354,9 +342,31 @@ namespace HUIT_RoMan.Application.Modules.Usage.Services
                     );
                 }
             }
+            else if (!string.IsNullOrWhiteSpace(request.ConfirmationCode))
+            {
+                var code = request.ConfirmationCode.Trim().ToUpper();
+                session = await _usageRepo.FirstOrDefaultAsync(
+                    s => s.ConfirmationCode == code,
+                    s => s.User,
+                    s => s.BookingDetail,
+                    s => s.BookingDetail.Booking,
+                    s => s.BookingDetail.Room,
+                    s => s.BookingDetail.Room.RoomType
+                );
+            }
 
             if (session == null)
                 return ApiResponse<UsageSessionDto>.ErrorResponse("Không tìm thấy phiên sử dụng phòng để Check-in.");
+
+            if (!request.InternalBookingCheckIn && !string.IsNullOrWhiteSpace(request.ConfirmationCode))
+            {
+                var inputCode = request.ConfirmationCode.Trim().ToUpperInvariant();
+                var expectedCode = (session.ConfirmationCode ?? string.Empty).Trim().ToUpperInvariant();
+                if (!string.Equals(expectedCode, inputCode, StringComparison.Ordinal))
+                {
+                    return ApiResponse<UsageSessionDto>.ErrorResponse("Mã nhận phòng không chính xác. Vui lòng kiểm tra lại.");
+                }
+            }
 
             // Kiểm tra phân quyền:
             // 1. Admin: toàn quyền check-in.

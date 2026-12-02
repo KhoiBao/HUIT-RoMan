@@ -16,6 +16,7 @@ import {
   joinConversationGroup,
   leaveConversationGroup,
   markConversationAsRead,
+  onHubConnectionChange,
   sendHubMessage,
   sendHubTyping,
   startChatHub,
@@ -61,6 +62,13 @@ export default function AdminChatTab({ onNotify }: Props) {
   const selectedConvIdRef = useRef<number | null>(selectedConvId);
   selectedConvIdRef.current = selectedConvId;
 
+  const userRef = useRef(user);
+  userRef.current = user;
+
+  const onDutyStaffRef = useRef<OnDutyStaffItem[]>(onDutyStaff);
+  onDutyStaffRef.current = onDutyStaff;
+  const onDutyLoadedRef = useRef(false);
+
   const hasLoadedOnceRef = useRef(false);
 
   const scrollToBottom = useCallback((smooth = true) => {
@@ -89,11 +97,19 @@ export default function AdminChatTab({ onNotify }: Props) {
     }
   }, [statusFilter, search]);
 
+  const loadConversationsRef = useRef(loadConversations);
+  loadConversationsRef.current = loadConversations;
+
   // Tải nhân viên trực
   useEffect(() => {
     fetchOnDutyStaff()
-      .then((data) => setOnDutyStaff(data))
-      .catch((err) => console.warn("Lỗi tải nhân viên trực:", err));
+      .then((data) => {
+        setOnDutyStaff(data);
+        onDutyLoadedRef.current = true;
+      })
+      .catch((err) => {
+        console.warn("Lỗi tải nhân viên trực:", err);
+      });
   }, []);
 
   // Tải hội thoại khi filter/search thay đổi
@@ -101,166 +117,238 @@ export default function AdminChatTab({ onNotify }: Props) {
     loadConversations();
   }, [loadConversations]);
 
-  // Kết nối SignalR cho Staff (chỉ chạy 1 lần khi component mount)
+  // Đồng bộ lại khi SignalR vừa kết nối / kết nối lại
+  useEffect(() => {
+    let firstCheck = true;
+    return onHubConnectionChange((connected) => {
+      if (firstCheck) {
+        firstCheck = false;
+        return;
+      }
+      if (!connected) return;
+      loadConversationsRef.current();
+      const curSelId = selectedConvIdRef.current;
+      if (curSelId) {
+        fetchConversationById(curSelId)
+          .then((conv) => {
+            if (selectedConvIdRef.current === curSelId) {
+              setActiveConv(conv);
+              setMessages(conv.messages || []);
+            }
+          })
+          .catch(() => {});
+      }
+    });
+  }, []);
+
+  // Kết nối SignalR cho Staff
   useEffect(() => {
     let hubMounted = true;
+    let attachedHub: Awaited<ReturnType<typeof startChatHub>> = null;
+
+    const isMgrOrAdminUser = (role?: string | null) => {
+      const normalized = (role || "").trim().toLowerCase();
+      return (
+        normalized === "admin" ||
+        normalized === "manager" ||
+        normalized === "departmentmanager" ||
+        normalized === "department_manager" ||
+        normalized === "quan-tri" ||
+        normalized === "quan-ly" ||
+        normalized === "quản trị viên" ||
+        normalized === "quản lý" ||
+        normalized === "quản lý đơn vị" ||
+        normalized === "quản lý phòng"
+      );
+    };
+
+    const handleNewSupportMessage = (data: {
+      conversation: ChatConversationItem;
+      message: ChatMessageItem;
+    }) => {
+      if (!hubMounted) return;
+      const curSelId = selectedConvIdRef.current;
+      const currentUser = userRef.current;
+      const isMgrOrAdmin = isMgrOrAdminUser(currentUser?.role);
+
+      // Khi 1 nhân viên đã tiếp nhận độc quyền thì ẩn cho các nhân viên khác (trừ Quản lý/Admin)
+      if (
+        !isMgrOrAdmin &&
+        data.conversation.assignedStaffUserId &&
+        data.conversation.assignedStaffUserId !== currentUser?.id
+      ) {
+        setConversations((prev) => prev.filter((c) => c.id !== data.conversation.id));
+        if (curSelId === data.conversation.id) {
+          setSelectedConvId(null);
+          setActiveConv(null);
+          setMessages([]);
+          onNotifyRef.current("Cuộc trò chuyện này đã do cán bộ khác tiếp nhận độc quyền.", "info");
+        }
+        return;
+      }
+
+      // Nếu chưa được gán: nếu đã tải xong danh sách ca trực và đang không mở hội thoại này thì lọc theo ca trực
+      if (
+        !isMgrOrAdmin &&
+        !data.conversation.assignedStaffUserId &&
+        onDutyLoadedRef.current &&
+        curSelId !== data.conversation.id
+      ) {
+        const isCurrentlyOnDuty = onDutyStaffRef.current.some(
+          (s) => s.userId === currentUser?.id && s.isActiveShift
+        );
+        if (!isCurrentlyOnDuty) {
+          return;
+        }
+      }
+
+      setConversations((prev) => {
+        const existingIndex = prev.findIndex((c) => c.id === data.conversation.id);
+        if (existingIndex >= 0) {
+          const updated = [...prev];
+          const newUnread =
+            curSelId === data.conversation.id
+              ? 0
+              : (data.conversation.unreadCount ?? (updated[existingIndex].unreadCount || 0) + 1);
+
+          updated[existingIndex] = {
+            ...updated[existingIndex],
+            ...data.conversation,
+            lastMessageContent: data.message.content,
+            lastMessageTime: data.message.sentAt,
+            status: "Open",
+            unreadCount: newUnread,
+          };
+          return updated;
+        }
+        return [
+          {
+            ...data.conversation,
+            lastMessageContent: data.message.content,
+            lastMessageTime: data.message.sentAt,
+            unreadCount: curSelId === data.conversation.id ? 0 : (data.conversation.unreadCount || 1),
+          },
+          ...prev,
+        ];
+      });
+
+      if (curSelId === data.conversation.id) {
+        setMessages((prev) => {
+          if (prev.some((m) => m.id === data.message.id)) return prev;
+          return [...prev, data.message];
+        });
+        scrollToBottom();
+        markConversationAsRead(data.conversation.id).catch(() => {});
+      } else {
+        onNotifyRef.current(
+          `Tin nhắn mới từ ${data.conversation.userName || "Sinh viên"}: "${data.message.content.slice(0, 30)}..."`,
+          "info"
+        );
+      }
+    };
+
+    const handleReceiveMessage = (msg: ChatMessageItem) => {
+      if (!hubMounted) return;
+      const curSelId = selectedConvIdRef.current;
+
+      if (curSelId === msg.chatConversationId) {
+        setMessages((prev) => {
+          if (prev.some((m) => m.id === msg.id)) return prev;
+          return [...prev, msg];
+        });
+        scrollToBottom();
+        if (!msg.isFromStaff) {
+          markConversationAsRead(curSelId).catch(() => {});
+        }
+      }
+
+      setConversations((prev) => {
+        const idx = prev.findIndex((c) => c.id === msg.chatConversationId);
+        if (idx < 0) return prev;
+        const updated = [...prev];
+        updated[idx] = {
+          ...updated[idx],
+          lastMessageContent: msg.content,
+          lastMessageTime: msg.sentAt,
+          unreadCount: curSelId === msg.chatConversationId ? 0 : updated[idx].unreadCount,
+        };
+        return updated;
+      });
+    };
+
+    const handleConversationClosed = ({ conversationId }: { conversationId: number }) => {
+      if (!hubMounted) return;
+      setConversations((prev) =>
+        prev.map((c) => (c.id === conversationId ? { ...c, status: "Closed" } : c))
+      );
+      if (selectedConvIdRef.current === conversationId) {
+        setActiveConv((prev) => (prev ? { ...prev, status: "Closed" } : null));
+      }
+    };
+
+    const handleConversationAssigned = (updatedConv: ChatConversationItem) => {
+      if (!hubMounted) return;
+      const curSelId = selectedConvIdRef.current;
+      const currentUser = userRef.current;
+      const isMgrOrAdmin = isMgrOrAdminUser(currentUser?.role);
+
+      if (
+        !isMgrOrAdmin &&
+        updatedConv.assignedStaffUserId &&
+        updatedConv.assignedStaffUserId !== currentUser?.id
+      ) {
+        setConversations((prev) => prev.filter((c) => c.id !== updatedConv.id));
+        if (curSelId === updatedConv.id) {
+          setSelectedConvId(null);
+          setActiveConv(null);
+          setMessages([]);
+          onNotifyRef.current("Cuộc trò chuyện này đã được cán bộ khác tiếp nhận.", "info");
+        }
+        return;
+      }
+
+      setConversations((prev) =>
+        prev.map((c) => (c.id === updatedConv.id ? { ...c, ...updatedConv } : c))
+      );
+      if (curSelId === updatedConv.id) {
+        setActiveConv((prev) => (prev ? { ...prev, ...updatedConv } : updatedConv));
+      }
+    };
+
+    const handleConversationDeleted = ({ conversationId }: { conversationId: number }) => {
+      if (!hubMounted) return;
+      setConversations((prev) => prev.filter((c) => c.id !== conversationId));
+      if (selectedConvIdRef.current === conversationId) {
+        setSelectedConvId(null);
+        setActiveConv(null);
+        setMessages([]);
+      }
+    };
+
+    const handleUserTyping = (data: {
+      conversationId: number;
+      isStaff: boolean;
+      isTyping: boolean;
+    }) => {
+      if (!hubMounted) return;
+      const curSelId = selectedConvIdRef.current;
+      if (curSelId === data.conversationId && !data.isStaff) {
+        setIsUserTyping(data.isTyping);
+        if (data.isTyping) scrollToBottom();
+      }
+    };
 
     async function initStaffHub() {
       try {
         const hub = await startChatHub();
         if (hub && hubMounted) {
-          // Nhận tin nhắn mới từ bất kỳ sinh viên nào gửi tới
-          hub.off("NewSupportMessage");
-          hub.on(
-            "NewSupportMessage",
-            (data: { conversation: ChatConversationItem; message: ChatMessageItem }) => {
-              const curSelId = selectedConvIdRef.current;
-              const normalized = (user?.role || "").trim().toLowerCase();
-              const isMgrOrAdmin = normalized === "admin" || normalized === "manager" || normalized === "quản trị viên" || normalized === "quản lý";
-
-              // QUY TẮC: Khi 1 nhân viên đã nhận tin nhắn / phụ trách thì ẨN HOÀN TOÀN cho tất cả nhân viên khác (trừ Quản lý đơn vị, Admin)
-              if (!isMgrOrAdmin && data.conversation.assignedStaffUserId && data.conversation.assignedStaffUserId !== user?.id) {
-                setConversations((prev) => prev.filter((c) => c.id !== data.conversation.id));
-                if (curSelId === data.conversation.id) {
-                  setSelectedConvId(null);
-                  setActiveConv(null);
-                  setMessages([]);
-                  onNotifyRef.current("Cuộc trò chuyện này đã do cán bộ khác tiếp nhận độc quyền.", "info");
-                }
-                return;
-              }
-
-              // Nếu cuộc hội thoại chưa được gán: chỉ nhân viên đang trong ca trực mới nhận thông báo
-              if (!isMgrOrAdmin && !data.conversation.assignedStaffUserId) {
-                const isCurrentlyOnDuty = onDutyStaff.some((s) => s.userId === user?.id && s.isActiveShift);
-                if (!isCurrentlyOnDuty) {
-                  return;
-                }
-              }
-
-              // Cập nhật danh sách conversations
-              setConversations((prev) => {
-                const existingIndex = prev.findIndex((c) => c.id === data.conversation.id);
-                if (existingIndex >= 0) {
-                  const updated = [...prev];
-                  const newUnread =
-                    curSelId === data.conversation.id
-                      ? 0
-                      : (data.conversation.unreadCount ?? (updated[existingIndex].unreadCount || 0) + 1);
-
-                  updated[existingIndex] = {
-                    ...updated[existingIndex],
-                    ...data.conversation,
-                    lastMessageContent: data.message.content,
-                    lastMessageTime: data.message.sentAt,
-                    status: "Open",
-                    unreadCount: newUnread,
-                  };
-                  return updated;
-                }
-                return [
-                  {
-                    ...data.conversation,
-                    unreadCount: curSelId === data.conversation.id ? 0 : (data.conversation.unreadCount || 1),
-                  },
-                  ...prev,
-                ];
-              });
-
-              // Nếu đang mở đúng conversation này thì append message
-              if (curSelId === data.conversation.id) {
-                setMessages((prev) => {
-                  if (prev.some((m) => m.id === data.message.id)) return prev;
-                  return [...prev, data.message];
-                });
-                scrollToBottom();
-                markConversationAsRead(data.conversation.id).catch(() => { });
-              } else {
-                onNotifyRef.current(
-                  `Tin nhắn mới từ ${data.conversation.userName || "Sinh viên"}: "${data.message.content.slice(0, 30)}..."`,
-                  "info"
-                );
-              }
-            }
-          );
-
-          // Nhận tin nhắn trực tiếp trong nhóm hội thoại đang xem
-          hub.off("ReceiveMessage");
-          hub.on("ReceiveMessage", (msg: ChatMessageItem) => {
-            const curSelId = selectedConvIdRef.current;
-            if (curSelId === msg.chatConversationId) {
-              setMessages((prev) => {
-                if (prev.some((m) => m.id === msg.id)) return prev;
-                return [...prev, msg];
-              });
-              scrollToBottom();
-              if (!msg.isFromStaff) {
-                markConversationAsRead(curSelId).catch(() => { });
-              }
-            }
-          });
-
-          // Nhận sự kiện đóng cuộc hội thoại
-          hub.off("ConversationClosed");
-          hub.on("ConversationClosed", ({ conversationId }: { conversationId: number }) => {
-            setConversations((prev) =>
-              prev.map((c) => (c.id === conversationId ? { ...c, status: "Closed" } : c))
-            );
-            if (selectedConvIdRef.current === conversationId) {
-              setActiveConv((prev) => (prev ? { ...prev, status: "Closed" } : null));
-            }
-          });
-
-          // Nhận sự kiện tiếp nhận cuộc hội thoại
-          hub.off("ConversationAssigned");
-          hub.on("ConversationAssigned", (updatedConv: ChatConversationItem) => {
-            const curSelId = selectedConvIdRef.current;
-            const normalized = (user?.role || "").trim().toLowerCase();
-            const isMgrOrAdmin = normalized === "admin" || normalized === "manager" || normalized === "quản trị viên" || normalized === "quản lý";
-
-            // Nếu nhân viên khác tiếp nhận và mình không phải Admin/Manager: ẩn hoàn toàn khỏi danh sách
-            if (!isMgrOrAdmin && updatedConv.assignedStaffUserId && updatedConv.assignedStaffUserId !== user?.id) {
-              setConversations((prev) => prev.filter((c) => c.id !== updatedConv.id));
-              if (curSelId === updatedConv.id) {
-                setSelectedConvId(null);
-                setActiveConv(null);
-                setMessages([]);
-                onNotifyRef.current("Cuộc trò chuyện này đã được cán bộ khác tiếp nhận.", "info");
-              }
-              return;
-            }
-
-            setConversations((prev) =>
-              prev.map((c) => (c.id === updatedConv.id ? { ...c, ...updatedConv } : c))
-            );
-            if (curSelId === updatedConv.id) {
-              setActiveConv((prev) => (prev ? { ...prev, ...updatedConv } : updatedConv));
-            }
-          });
-
-          // Nhận sự kiện xóa cuộc hội thoại
-          hub.off("ConversationDeleted");
-          hub.on("ConversationDeleted", ({ conversationId }: { conversationId: number }) => {
-            setConversations((prev) => prev.filter((c) => c.id !== conversationId));
-            if (selectedConvIdRef.current === conversationId) {
-              setSelectedConvId(null);
-              setActiveConv(null);
-              setMessages([]);
-            }
-          });
-
-          // Nhận trạng thái soạn tin
-          hub.off("UserTyping");
-          hub.on(
-            "UserTyping",
-            (data: { conversationId: number; isStaff: boolean; isTyping: boolean }) => {
-              const curSelId = selectedConvIdRef.current;
-              if (curSelId === data.conversationId && !data.isStaff) {
-                setIsUserTyping(data.isTyping);
-                if (data.isTyping) scrollToBottom();
-              }
-            }
-          );
+          attachedHub = hub;
+          hub.on("NewSupportMessage", handleNewSupportMessage);
+          hub.on("ReceiveMessage", handleReceiveMessage);
+          hub.on("ConversationClosed", handleConversationClosed);
+          hub.on("ConversationAssigned", handleConversationAssigned);
+          hub.on("ConversationDeleted", handleConversationDeleted);
+          hub.on("UserTyping", handleUserTyping);
         }
       } catch (err) {
         console.warn("Lỗi kết nối Staff SignalR:", err);
@@ -271,6 +359,14 @@ export default function AdminChatTab({ onNotify }: Props) {
 
     return () => {
       hubMounted = false;
+      if (attachedHub) {
+        attachedHub.off("NewSupportMessage", handleNewSupportMessage);
+        attachedHub.off("ReceiveMessage", handleReceiveMessage);
+        attachedHub.off("ConversationClosed", handleConversationClosed);
+        attachedHub.off("ConversationAssigned", handleConversationAssigned);
+        attachedHub.off("ConversationDeleted", handleConversationDeleted);
+        attachedHub.off("UserTyping", handleUserTyping);
+      }
     };
   }, [scrollToBottom]);
 

@@ -19,8 +19,8 @@ const guideSteps = [
   },
   {
     no: "03",
-    title: "Nhận phòng (Check-in 15 phút)",
-    desc: "Có mặt tại quầy trực để check-in trong vòng 15 phút. Quá thời gian quy định, lượt đặt sẽ tự động hủy theo nghiệp vụ.",
+    title: "Nhận phòng (nhận phòng 15 phút)",
+    desc: "Có mặt tại quầy trực để nhận phòng trong vòng 15 phút. Quá thời gian quy định, lượt đặt sẽ tự động hủy theo nghiệp vụ.",
   },
   {
     no: "04",
@@ -30,7 +30,7 @@ const guideSteps = [
 ];
 
 const roomRules = [
-  "Check-in trong 15 phút kể từ giờ bắt đầu.",
+  "nhận phòng trong 15 phút kể từ giờ bắt đầu.",
   "Trả phòng đúng giờ, không ảnh hưởng ca sau.",
   "Giữ trật tự, không gây ồn ảnh hưởng phòng khác.",
   "Không mang đồ ăn, thức uống có mùi vào phòng.",

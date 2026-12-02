@@ -65,6 +65,15 @@ namespace HUIT_RoMan.API.Controllers
             int userId = _currentUser.UserId.Value;
 
             var res = await _chatService.CreateNewConversationAsync(userId, request?.InitialMessage);
+            if (res.Success && res.Data != null && res.Data.Messages != null && res.Data.Messages.Count > 0 && !IsStaffRole())
+            {
+                var firstMsg = res.Data.Messages[res.Data.Messages.Count - 1];
+                await _hubContext.Clients.Group(ChatHub.StaffGroupName).SendAsync("NewSupportMessage", new
+                {
+                    Conversation = res.Data,
+                    Message = firstMsg
+                });
+            }
             return res.Success ? Ok(res) : BadRequest(res);
         }
 
@@ -134,6 +143,7 @@ namespace HUIT_RoMan.API.Controllers
                 {
                     await _hubContext.Clients.Group($"User_{convRes.Data.UserId}").SendAsync("ReceiveMessage", messageDto);
                 }
+                await _hubContext.Clients.Group(ChatHub.StaffGroupName).SendAsync("ReceiveMessage", messageDto);
             }
 
             return Ok(res);

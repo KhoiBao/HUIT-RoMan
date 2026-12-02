@@ -96,6 +96,7 @@ namespace HUIT_RoMan.Application.Modules.Incidents.DTOs
         public decimal? RepairCost { get; set; }
         public string? ResolvedBy { get; set; }
         public string? StaffNote { get; set; }
+        public bool? SetRoomMaintenance { get; set; }
         public bool? RestoreRoomToAvailable { get; set; }
     }
 
@@ -121,6 +122,7 @@ namespace HUIT_RoMan.Application.Modules.Incidents.DTOs
         public int? RoomId { get; set; }
         public string RoomName { get; set; } = string.Empty;
         public string RoomCode { get; set; } = string.Empty;
+        public string? RoomStatus { get; set; }
         public int? BookingDetailId { get; set; }
         public int? SessionId { get; set; }
         public int? EquipmentId { get; set; }

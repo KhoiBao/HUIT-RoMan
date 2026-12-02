@@ -29,6 +29,7 @@ import {
   updateIncident,
   resolveIncident,
   deleteIncident,
+  setRoomToMaintenance,
   restoreRoomToAvailable,
 } from "../../lib/incidents";
 import { api } from "../../lib/api";
@@ -158,8 +159,21 @@ export default function AdminIncidentsTab({
     assignedTechnician: "",
     technicianNote: "",
     repairCost: 0,
+    setRoomMaintenance: false,
     restoreRoomToAvailable: true,
   });
+
+  const getIncidentRoomStatus = (incident?: IncidentReportItem | null) => {
+    if (!incident) return undefined;
+    if (incident.roomStatus) return incident.roomStatus;
+    const matchedRoom = dbRooms.find(
+      (r) =>
+        (incident.roomId && r.id === incident.roomId) ||
+        (incident.roomCode &&
+          r.roomCode?.toLowerCase() === incident.roomCode.toLowerCase())
+    );
+    return matchedRoom?.status;
+  };
 
   // Statistics
   const [stats, setStats] = useState<IncidentStats>({
@@ -371,6 +385,8 @@ export default function AdminIncidentsTab({
 
   // Open Edit / Resolve Modal
   const handleOpenEdit = (incident: IncidentReportItem) => {
+    const currentRoomStatus = getIncidentRoomStatus(incident);
+    const hasRoom = Boolean(incident.roomId || incident.roomCode);
     setSelectedIncident(incident);
     setEditForm({
       status: incident.status,
@@ -381,6 +397,10 @@ export default function AdminIncidentsTab({
       assignedTechnician: incident.assignedTechnician || "",
       technicianNote: incident.technicianNote || "",
       repairCost: incident.repairCost || 0,
+      setRoomMaintenance:
+        hasRoom &&
+        currentRoomStatus !== "Bảo trì" &&
+        incident.status === "Đang bảo trì",
       restoreRoomToAvailable: true,
     });
     setShowEditModal(true);
@@ -392,8 +412,13 @@ export default function AdminIncidentsTab({
     if (!selectedIncident) return;
 
     const isMarkingResolved = editForm.status === "Đã khắc phục";
+    const shouldSetMaintenance =
+      !isMarkingResolved &&
+      editForm.status !== "Hủy bỏ" &&
+      Boolean(selectedIncident.roomId || selectedIncident.roomCode) &&
+      editForm.setRoomMaintenance;
 
-    await updateIncident(selectedIncident.id, {
+    const updated = await updateIncident(selectedIncident.id, {
       status: editForm.status,
       category: editForm.category,
       severity: editForm.severity,
@@ -403,6 +428,7 @@ export default function AdminIncidentsTab({
       technicianNote: editForm.technicianNote,
       repairCost: Number(editForm.repairCost) || 0,
       resolvedBy: isMarkingResolved ? (editForm.assignedTechnician || "Kỹ thuật viên Thư viện") : undefined,
+      setRoomMaintenance: shouldSetMaintenance,
       restoreRoomToAvailable: editForm.restoreRoomToAvailable,
     });
 
@@ -422,6 +448,29 @@ export default function AdminIncidentsTab({
           "warning"
         );
       }
+    } else if (shouldSetMaintenance) {
+      if (updated?.roomStatus === "Bảo trì") {
+        onNotify(
+          `Đã cập nhật sự cố ${selectedIncident.code} & chuyển phòng ${selectedIncident.roomCode || ""} sang trạng thái Bảo trì!`,
+          "success"
+        );
+      } else {
+        const maintenanceRes = await setRoomToMaintenance(
+          selectedIncident.roomId,
+          selectedIncident.roomCode
+        );
+        if (maintenanceRes.success) {
+          onNotify(
+            `Đã cập nhật sự cố ${selectedIncident.code} & ${maintenanceRes.message}`,
+            "success"
+          );
+        } else {
+          onNotify(
+            `Đã cập nhật sự cố ${selectedIncident.code}. Lưu ý: ${maintenanceRes.message}`,
+            "warning"
+          );
+        }
+      }
     } else {
       onNotify(
         `Đã cập nhật thông tin phiếu sự cố ${selectedIncident.code} thành công!`,
@@ -431,6 +480,57 @@ export default function AdminIncidentsTab({
 
     setShowEditModal(false);
     setSelectedIncident(null);
+    loadData();
+  };
+
+  // 1-Click Accept Incident & Lock Room to Maintenance
+  const handleQuickSetRoomMaintenance = async (incident: IncidentReportItem) => {
+    const isPending = incident.status === "Chờ tiếp nhận";
+    const isConfirmed = await confirm({
+      title: isPending
+        ? "Tiếp nhận sự cố & Bảo trì phòng"
+        : "Chuyển phòng sang trạng thái Bảo trì",
+      message: `Bạn muốn chuyển phòng ${incident.roomCode} sang trạng thái "Bảo trì" để xử lý sự cố ${incident.code}?`,
+      subMessage: isPending
+        ? `Phiếu sự cố ${incident.code} sẽ chuyển sang "Đang bảo trì" và phòng ${incident.roomCode} sẽ tạm ngưng tiếp nhận đặt chỗ mới.`
+        : `Phòng ${incident.roomCode} sẽ chuyển sang trạng thái "Bảo trì" và tạm ngưng tiếp nhận đặt chỗ mới.`,
+      itemDetails: [
+        { label: "Mã phiếu", value: incident.code },
+        { label: "Phòng học", value: `${incident.roomCode} - ${incident.roomName || ""}` },
+        { label: "Sự cố ghi nhận", value: incident.description },
+      ],
+      confirmText: "Chuyển sang Bảo trì",
+      cancelText: "Đóng lại",
+      type: "warning",
+    });
+
+    if (!isConfirmed) return;
+
+    const updated = await updateIncident(incident.id, {
+      status: isPending ? "Đang bảo trì" : incident.status,
+      setRoomMaintenance: true,
+    });
+
+    if (updated?.roomStatus === "Bảo trì") {
+      onNotify(
+        `Đã chuyển phòng ${incident.roomCode} sang trạng thái Bảo trì cho sự cố ${incident.code}!`,
+        "success"
+      );
+    } else {
+      const res = await setRoomToMaintenance(incident.roomId, incident.roomCode);
+      if (res.success) {
+        onNotify(
+          `Đã cập nhật sự cố ${incident.code} & ${res.message}`,
+          "success"
+        );
+      } else {
+        onNotify(
+          `Đã cập nhật sự cố ${incident.code}. Lưu ý: ${res.message}`,
+          "warning"
+        );
+      }
+    }
+
     loadData();
   };
 
@@ -814,6 +914,13 @@ export default function AdminIncidentsTab({
               {paginatedIncidents.map((incident) => {
                 const isResolved = incident.status === "Đã khắc phục";
                 const isInMaintenance = incident.status === "Đang bảo trì";
+                const roomStatus = getIncidentRoomStatus(incident);
+                const isRoomInMaintenance = roomStatus === "Bảo trì";
+                const canSwitchToMaintenance =
+                  !isResolved &&
+                  incident.status !== "Hủy bỏ" &&
+                  Boolean(incident.roomId || incident.roomCode) &&
+                  !isRoomInMaintenance;
 
                 const severityBadgeClass =
                   incident.severity === "Khẩn cấp"
@@ -878,7 +985,7 @@ export default function AdminIncidentsTab({
                               <span>{incident.equipmentName}</span>
                             </div>
                           )}
-                          <div style={{ marginTop: "4px" }}>
+                          <div style={{ marginTop: "4px", display: "flex", flexWrap: "wrap", gap: "4px", alignItems: "center" }}>
                             <span
                               style={{
                                 fontSize: "11px",
@@ -903,6 +1010,21 @@ export default function AdminIncidentsTab({
                                 ? "TB trong phòng"
                                 : "Sự cố phòng"}
                             </span>
+                            {isRoomInMaintenance && (
+                              <span
+                                style={{
+                                  fontSize: "11px",
+                                  padding: "1px 7px",
+                                  borderRadius: "10px",
+                                  backgroundColor: "#fffbeb",
+                                  color: "#b45309",
+                                  border: "1px solid #fcd34d",
+                                  fontWeight: 600,
+                                }}
+                              >
+                                Phòng đang bảo trì
+                              </span>
+                            )}
                           </div>
                         </div>
                       )}
@@ -1000,6 +1122,25 @@ export default function AdminIncidentsTab({
                                 <PencilIcon size={14} />
                                 <span>Chỉnh sửa / Cập nhật tiến độ</span>
                               </button>
+
+                              {canSwitchToMaintenance && (
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className="row-actions-menu-item accent-amber"
+                                  onClick={() => {
+                                    setRowMenu(null);
+                                    handleQuickSetRoomMaintenance(incident);
+                                  }}
+                                >
+                                  <WrenchIcon size={14} />
+                                  <span>
+                                    {incident.status === "Chờ tiếp nhận"
+                                      ? "Tiếp nhận & Bảo trì phòng"
+                                      : "Chuyển phòng sang Bảo trì"}
+                                  </span>
+                                </button>
+                              )}
 
                               {!isResolved && (
                                 <button
@@ -1511,12 +1652,25 @@ export default function AdminIncidentsTab({
                     <select
                       className="admin-input-text"
                       value={editForm.status}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        const nextStatus = e.target.value as IncidentStatus;
+                        const currentRoomStatus = getIncidentRoomStatus(selectedIncident);
+                        const hasRoom = Boolean(
+                          selectedIncident?.roomId || selectedIncident?.roomCode
+                        );
                         setEditForm({
                           ...editForm,
-                          status: e.target.value as IncidentStatus,
-                        })
-                      }
+                          status: nextStatus,
+                          setRoomMaintenance:
+                            nextStatus === "Đang bảo trì" &&
+                              hasRoom &&
+                              currentRoomStatus !== "Bảo trì"
+                              ? true
+                              : nextStatus === "Đã khắc phục" || nextStatus === "Hủy bỏ"
+                                ? false
+                                : editForm.setRoomMaintenance,
+                        });
+                      }}
                     >
                       <option value="Chờ tiếp nhận">Chờ tiếp nhận</option>
                       <option value="Đang bảo trì">Đang bảo trì / Đang sửa chữa</option>
@@ -1591,6 +1745,68 @@ export default function AdminIncidentsTab({
                   />
                 </div>
 
+                {(selectedIncident.roomId || selectedIncident.roomCode) &&
+                  editForm.status !== "Đã khắc phục" &&
+                  editForm.status !== "Hủy bỏ" &&
+                  (getIncidentRoomStatus(selectedIncident) === "Bảo trì" ? (
+                    <div
+                      style={{
+                        padding: "10px 14px",
+                        background: "#fffbeb",
+                        border: "1px solid #fcd34d",
+                        borderRadius: "8px",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "8px",
+                        fontSize: "13px",
+                        color: "#92400e",
+                        marginBottom: "12px",
+                      }}
+                    >
+                      <WrenchIcon size={15} />
+                      <span>
+                        Phòng <strong>{selectedIncident.roomCode}</strong> hiện đang ở trạng thái{" "}
+                        <strong>"Bảo trì"</strong> (tạm khóa đặt chỗ).
+                      </span>
+                    </div>
+                  ) : (
+                    <div
+                      style={{
+                        padding: "12px 14px",
+                        background: "rgba(245, 158, 11, 0.1)",
+                        border: "1px solid #fcd34d",
+                        borderRadius: "8px",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "10px",
+                        marginBottom: "12px",
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        id="setRoomMaintenanceEdit"
+                        checked={editForm.setRoomMaintenance}
+                        onChange={(e) =>
+                          setEditForm({ ...editForm, setRoomMaintenance: e.target.checked })
+                        }
+                        style={{ width: "16px", height: "16px", cursor: "pointer" }}
+                      />
+                      <label
+                        htmlFor="setRoomMaintenanceEdit"
+                        style={{ margin: 0, cursor: "pointer", fontSize: "13px" }}
+                      >
+                        <strong style={{ color: "#b45309" }}>
+                          Chuyển phòng {selectedIncident.roomCode} sang trạng thái "Bảo trì" (Khóa đặt chỗ)
+                        </strong>
+                        <div style={{ fontSize: "12px", color: "#6b7280" }}>
+                          {getIncidentRoomStatus(selectedIncident)
+                            ? `Phòng hiện đang "${getIncidentRoomStatus(selectedIncident)}". Bật tùy chọn này để khóa đặt phòng trong lúc xử lý sự cố.`
+                            : "Tạm ngưng nhận đặt phòng mới trong thời gian kỹ thuật viên kiểm tra, sửa chữa."}
+                        </div>
+                      </label>
+                    </div>
+                  ))}
+
                 {editForm.status === "Đã khắc phục" && (
                   <div
                     style={{
@@ -1612,11 +1828,9 @@ export default function AdminIncidentsTab({
                     />
                     <label htmlFor="restoreRoomToAvailable" style={{ margin: 0, cursor: "pointer", fontSize: "13px" }}>
                       <strong className="text-success">
-                        Tự động đưa phòng {selectedIncident.roomCode} về trạng thái "Trống" (Sẵn sàng phục vụ)
+                        Đưa phòng {selectedIncident.roomCode} về trạng thái sẵn sàng phục vụ
                       </strong>
-                      <div style={{ fontSize: "12px", color: "#6b7280" }}>
-                        Hệ thống sẽ mở lại phòng trên lịch đặt chỗ để sinh viên và giảng viên có thể đặt phòng bình thường.
-                      </div>
+
                     </label>
                   </div>
                 )}

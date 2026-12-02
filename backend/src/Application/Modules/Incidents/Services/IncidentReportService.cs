@@ -276,12 +276,26 @@ namespace HUIT_RoMan.Application.Modules.Incidents.Services
 
             incident.UpdatedAt = DateTime.UtcNow;
 
+            // Khi tiếp nhận / đang xử lý sự cố và yêu cầu khóa phòng bảo trì
+            if (request.SetRoomMaintenance == true &&
+                !IncidentReportStatuses.IsResolved(incident.Status) &&
+                incident.Status != IncidentReportStatuses.Cancelled &&
+                incident.RoomId.HasValue)
+            {
+                var room = incident.Room ?? await _roomRepo.GetByIdAsync(incident.RoomId.Value);
+                if (room != null && room.Status != "Bảo trì")
+                {
+                    room.Status = "Bảo trì";
+                    _roomRepo.Update(room);
+                }
+            }
+
             // Nếu khắc phục xong và yêu cầu mở lại phòng
             if (request.RestoreRoomToAvailable == true &&
                 IncidentReportStatuses.IsResolved(incident.Status) &&
                 incident.RoomId.HasValue)
             {
-                var room = await _roomRepo.GetByIdAsync(incident.RoomId.Value);
+                var room = incident.Room ?? await _roomRepo.GetByIdAsync(incident.RoomId.Value);
                 if (room != null && room.Status == "Bảo trì")
                 {
                     room.Status = "Trống";
@@ -402,6 +416,7 @@ namespace HUIT_RoMan.Application.Modules.Incidents.Services
                 RoomId = r.RoomId,
                 RoomName = room?.Name ?? (r.RoomId.HasValue ? $"Phòng #{r.RoomId}" : string.Empty),
                 RoomCode = room?.RoomCode ?? string.Empty,
+                RoomStatus = room?.Status,
                 BookingDetailId = r.BookingDetailId,
                 SessionId = r.BookingDetailId,
                 EquipmentId = r.EquipmentId,

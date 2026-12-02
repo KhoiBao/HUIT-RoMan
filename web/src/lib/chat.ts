@@ -66,6 +66,28 @@ export interface SendMessagePayload {
 // SIGNALR CLIENT CONNECTION SINGLETON
 // ─────────────────────────────────────────────────────────────────
 let hubConnection: HubConnection | null = null;
+let startPromise: Promise<HubConnection | null> | null = null;
+let stopPromise: Promise<void> | null = null;
+const joinedConversations = new Set<number>();
+const connectionListeners = new Set<(connected: boolean) => void>();
+
+function notifyConnectionState(connected: boolean): void {
+  connectionListeners.forEach((listener) => {
+    try {
+      listener(connected);
+    } catch {
+      // Ignore listener error
+    }
+  });
+}
+
+export function onHubConnectionChange(listener: (connected: boolean) => void): () => void {
+  connectionListeners.add(listener);
+  listener(hubConnection?.state === HubConnectionState.Connected);
+  return () => {
+    connectionListeners.delete(listener);
+  };
+}
 
 function getToken(): string {
   return (
@@ -88,7 +110,25 @@ export function getChatHubConnection(): HubConnection {
     .configureLogging(LogLevel.Warning)
     .build();
 
+  hubConnection.onreconnecting(() => {
+    notifyConnectionState(false);
+  });
+
+  hubConnection.onreconnected(async () => {
+    notifyConnectionState(true);
+    for (const convId of joinedConversations) {
+      try {
+        if (hubConnection?.state === HubConnectionState.Connected) {
+          await hubConnection.invoke("JoinConversation", convId);
+        }
+      } catch {
+        // Ignore rejoin error
+      }
+    }
+  });
+
   hubConnection.onclose((error) => {
+    notifyConnectionState(false);
     if (error) {
       console.warn("[SignalR Chat] Kết nối đóng do lỗi:", error);
     }
@@ -104,6 +144,8 @@ export function getChatHubConnection(): HubConnection {
     "UserTyping", "usertyping",
     "ConversationClosed", "conversationclosed",
     "ConversationReopened", "conversationreopened",
+    "ConversationAssigned", "conversationassigned",
+    "ConversationDeleted", "conversationdeleted",
     "MessageDeleted", "messagedeleted",
     "ErrorMessage", "errormessage",
   ];
@@ -113,39 +155,85 @@ export function getChatHubConnection(): HubConnection {
 }
 
 export async function startChatHub(): Promise<HubConnection | null> {
+  if (stopPromise) {
+    await stopPromise.catch(() => {});
+  }
+
   const token = getToken();
   if (!token) return null;
 
   const connection = getChatHubConnection();
-  if (connection.state === HubConnectionState.Disconnected) {
-    try {
-      await connection.start();
-      console.log("[SignalR Chat] Kết nối realtime thành công!");
-    } catch (err) {
-      console.warn("[SignalR Chat] Không thể bắt đầu kết nối:", err);
-    }
+  if (connection.state === HubConnectionState.Connected) {
+    notifyConnectionState(true);
+    return connection;
   }
-  return connection;
+
+  if (startPromise) {
+    return await startPromise;
+  }
+
+  if (connection.state === HubConnectionState.Disconnected) {
+    startPromise = (async () => {
+      try {
+        await connection.start();
+        if (connection.state === HubConnectionState.Connected) {
+          notifyConnectionState(true);
+          console.log("[SignalR Chat] Kết nối realtime thành công!");
+          return connection;
+        }
+        return null;
+      } catch (err) {
+        notifyConnectionState(false);
+        console.warn("[SignalR Chat] Không thể bắt đầu kết nối:", err);
+        return null;
+      } finally {
+        startPromise = null;
+      }
+    })();
+    return await startPromise;
+  }
+
+  return connection.state === HubConnectionState.Reconnecting ? connection : null;
 }
 
 export async function stopChatHub(): Promise<void> {
+  joinedConversations.clear();
+  if (startPromise) {
+    await startPromise.catch(() => null);
+  }
+  if (stopPromise) {
+    return await stopPromise;
+  }
   if (hubConnection && hubConnection.state !== HubConnectionState.Disconnected) {
-    try {
-      await hubConnection.stop();
-    } catch {
-      // Ignore cleanup error
-    }
+    stopPromise = (async () => {
+      try {
+        await hubConnection?.stop();
+      } catch {
+        // Ignore cleanup error
+      } finally {
+        notifyConnectionState(false);
+        stopPromise = null;
+      }
+    })();
+    await stopPromise;
   }
 }
 
 export async function joinConversationGroup(conversationId: number): Promise<void> {
-  const connection = getChatHubConnection();
+  joinedConversations.add(conversationId);
+  let connection = getChatHubConnection();
+  if (connection.state !== HubConnectionState.Connected) {
+    const started = await startChatHub();
+    if (!started) return;
+    connection = started;
+  }
   if (connection.state === HubConnectionState.Connected) {
     await connection.invoke("JoinConversation", conversationId);
   }
 }
 
 export async function leaveConversationGroup(conversationId: number): Promise<void> {
+  joinedConversations.delete(conversationId);
   const connection = getChatHubConnection();
   if (connection.state === HubConnectionState.Connected) {
     await connection.invoke("LeaveConversation", conversationId);

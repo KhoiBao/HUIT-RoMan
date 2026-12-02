@@ -99,7 +99,7 @@ namespace HUIT_RoMan.Application.Modules.WorkingHours.Services
 
         private static string Format(TimeSpan time) => time.ToString(@"hh\:mm");
 
-        private static string WeekdayName(DayOfWeek day) => day switch
+        public static string GetWeekdayName(DayOfWeek day) => day switch
         {
             DayOfWeek.Monday => "Thứ Hai",
             DayOfWeek.Tuesday => "Thứ Ba",
@@ -109,5 +109,7 @@ namespace HUIT_RoMan.Application.Modules.WorkingHours.Services
             DayOfWeek.Saturday => "Thứ Bảy",
             _ => "Chủ Nhật"
         };
+
+        private static string WeekdayName(DayOfWeek day) => GetWeekdayName(day);
     }
 }

@@ -7,6 +7,7 @@ import {
   resolveIncident,
   deleteIncident,
   getIncidentStats,
+  setRoomToMaintenance,
   restoreRoomToAvailable,
 } from "./incidents";
 import { api } from "./api";
@@ -190,6 +191,54 @@ describe("incidents.ts", () => {
     expect(api.patch).toHaveBeenCalledWith("/api/Rooms/10/status", {
       status: "Trống",
       reason: "Đã hoàn tất bảo trì / khắc phục sự cố kỹ thuật.",
+    });
+  });
+
+  it("updates incident with setRoomMaintenance=true and maps roomStatus", async () => {
+    (api.put as any).mockResolvedValueOnce({
+      data: {
+        success: true,
+        data: {
+          id: 5,
+          code: "SC-20261201-001",
+          targetType: "Phòng",
+          roomId: 10,
+          roomCode: "TV01",
+          roomStatus: "Bảo trì",
+          category: "Thiết bị hư hỏng",
+          severity: "Khẩn cấp",
+          description: "Máy chiếu không hoạt động",
+          status: "Đang bảo trì",
+          reportedByName: "NLDK",
+          createdAt: "2026-12-01T12:42:00Z",
+        },
+      },
+    });
+
+    const updated = await updateIncident(5, {
+      status: "Đang bảo trì",
+      setRoomMaintenance: true,
+    });
+
+    expect(updated).not.toBeNull();
+    expect(updated?.roomStatus).toBe("Bảo trì");
+    expect(api.put).toHaveBeenCalledWith(
+      "/api/IncidentReports/5",
+      expect.objectContaining({
+        status: "Đang bảo trì",
+        setRoomMaintenance: true,
+      })
+    );
+  });
+
+  it("sets room status to Bảo trì via PATCH /api/Rooms/{id}/status", async () => {
+    (api.patch as any).mockResolvedValueOnce({ data: { success: true } });
+
+    const result = await setRoomToMaintenance(10, "TV01");
+    expect(result.success).toBe(true);
+    expect(api.patch).toHaveBeenCalledWith("/api/Rooms/10/status", {
+      status: "Bảo trì",
+      reason: "Tiếp nhận sự cố kỹ thuật — tạm khóa phòng để bảo trì.",
     });
   });
 });

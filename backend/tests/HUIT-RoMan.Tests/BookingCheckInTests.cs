@@ -224,5 +224,39 @@ namespace HUIT_RoMan.Tests
             // Chi tiết đơn đã hủy không còn ở trạng thái "Đã duyệt" → bị chặn ngay ở bước kiểm tra chi tiết.
             Assert.Contains("Chỉ có thể Check-in cho phòng đã được duyệt", res.Message);
         }
+
+        [Fact]
+        public async Task CheckIn_SaiMaNhanPhong_BịTừChối()
+        {
+            using var h = new BookingHarness();
+            var booking = BookingTestSeed.MakeBooking(h.Db, DateTime.UtcNow.AddMinutes(10));
+            var detail = await h.Db.BookingDetails.FirstAsync(d => d.BookingId == booking.Id);
+            h.Db.UsageSessions.Add(new UsageSession
+            {
+                BookingDetailId = detail.Id,
+                UserId = BookingTestSeed.StudentAId,
+                Status = "Chờ nhận phòng",
+                ConfirmationCode = "TT01-9999",
+                CreatedAt = DateTime.UtcNow
+            });
+            await h.Db.SaveChangesAsync();
+
+            var wrong = await h.UsageService.CheckInAsync(new CheckInRequestDto
+            {
+                BookingDetailId = detail.Id,
+                ConfirmationCode = "WRONG-CODE",
+                ActualGuestCount = 4
+            });
+            Assert.False(wrong.Success);
+            Assert.Contains("Mã nhận phòng không chính xác", wrong.Message);
+
+            var right = await h.UsageService.CheckInAsync(new CheckInRequestDto
+            {
+                BookingDetailId = detail.Id,
+                ConfirmationCode = "tt01-9999",
+                ActualGuestCount = 4
+            });
+            Assert.True(right.Success, right.Message);
+        }
     }
 }

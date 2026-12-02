@@ -337,6 +337,38 @@ describe("booking pure functions", () => {
     });
   });
 
+  it("allows student bookings until 23:00 when configured working hours extend to 23:00", () => {
+    const workingHours = [
+      { dayOfWeek: 4, openTime: "07:00", closeTime: "23:00", isClosed: false },
+      { dayOfWeek: 5, openTime: "07:00", closeTime: "20:00", isClosed: false },
+    ];
+    const thursdayLate: BookingFormState = {
+      activityName: "Học nhóm",
+      purpose: "Ôn thi",
+      guestCount: 5,
+      note: "",
+      date: "2026-12-03", // Thứ Năm
+      bookingMode: "time",
+      startTime: "21:00",
+      endTime: "23:00",
+    };
+
+    const allowed = validateStudentBookingWindow(
+      thursdayLate,
+      new Date(2026, 11, 1, 14, 0),
+      workingHours
+    );
+    expect(allowed.isValid).toBe(true);
+
+    const fridayLate = validateStudentBookingWindow(
+      { ...thursdayLate, date: "2026-12-04" }, // Thứ Sáu (vẫn 20:00)
+      new Date(2026, 11, 1, 14, 0),
+      workingHours
+    );
+    expect(fridayLate.isValid).toBe(false);
+    expect(fridayLate.errors.endTime).toContain("20:00");
+  });
+
   it("groups available rooms by room type for the picker", () => {
     const rooms: AvailableRoom[] = [
       {

@@ -24,6 +24,7 @@ export interface IncidentReportItem {
   roomId?: number;
   roomCode: string;
   roomName?: string;
+  roomStatus?: string;
   equipmentId?: number;
   equipmentName?: string;
   category: IncidentCategory;
@@ -49,6 +50,7 @@ export interface CreateIncidentPayload {
   roomId?: number;
   roomCode: string;
   roomName?: string;
+  roomStatus?: string;
   equipmentId?: number;
   equipmentName?: string;
   category?: IncidentCategory;
@@ -75,6 +77,7 @@ export interface UpdateIncidentPayload {
   resolvedAt?: string;
   resolvedBy?: string;
   staffNote?: string;
+  setRoomMaintenance?: boolean;
   restoreRoomToAvailable?: boolean;
 }
 
@@ -118,6 +121,7 @@ export function mapDtoToIncidentItem(dto: any): IncidentReportItem {
     roomId: dto.roomId ?? undefined,
     roomCode: dto.roomCode || "",
     roomName: dto.roomName || (dto.roomCode ? `Phòng ${dto.roomCode}` : ""),
+    roomStatus: dto.roomStatus || undefined,
     equipmentId: dto.equipmentId ?? undefined,
     equipmentName: dto.equipmentName || undefined,
     category: (dto.category as IncidentCategory) || "Thiết bị hư hỏng",
@@ -284,6 +288,7 @@ export async function updateIncident(
     repairCost: updates.repairCost,
     resolvedBy: updates.resolvedBy,
     staffNote: updates.staffNote,
+    setRoomMaintenance: updates.setRoomMaintenance,
     restoreRoomToAvailable: updates.restoreRoomToAvailable,
   };
 
@@ -331,9 +336,11 @@ export async function deleteIncident(id: string | number): Promise<boolean> {
 /**
  * Khôi phục phòng từ "Bảo trì" về "Trống" (Sẵn sàng phục vụ)
  */
-export async function restoreRoomToAvailable(
+export async function updateRoomMaintenanceStatus(
+  status: "Bảo trì" | "Trống",
   roomId?: number,
-  roomCode?: string
+  roomCode?: string,
+  reason?: string
 ): Promise<{ success: boolean; message: string }> {
   try {
     let targetRoomId = roomId;
@@ -361,13 +368,20 @@ export async function restoreRoomToAvailable(
     }
 
     await api.patch(`/api/Rooms/${targetRoomId}/status`, {
-      status: "Trống",
-      reason: "Đã hoàn tất bảo trì / khắc phục sự cố kỹ thuật.",
+      status,
+      reason:
+        reason ||
+        (status === "Bảo trì"
+          ? "Tiếp nhận sự cố kỹ thuật — tạm khóa phòng để bảo trì."
+          : "Đã hoàn tất bảo trì / khắc phục sự cố kỹ thuật."),
     });
 
     return {
       success: true,
-      message: `Đã mở lại phòng ${roomCode || targetRoomId} sang trạng thái Sẵn sàng phục vụ!`,
+      message:
+        status === "Bảo trì"
+          ? `Đã chuyển phòng ${roomCode || targetRoomId} sang trạng thái Bảo trì!`
+          : `Đã mở lại phòng ${roomCode || targetRoomId} sang trạng thái Sẵn sàng phục vụ!`,
     };
   } catch (err: any) {
     const errorMsg =
@@ -378,4 +392,19 @@ export async function restoreRoomToAvailable(
       message: errorMsg,
     };
   }
+}
+
+export async function setRoomToMaintenance(
+  roomId?: number,
+  roomCode?: string,
+  reason?: string
+): Promise<{ success: boolean; message: string }> {
+  return updateRoomMaintenanceStatus("Bảo trì", roomId, roomCode, reason);
+}
+
+export async function restoreRoomToAvailable(
+  roomId?: number,
+  roomCode?: string
+): Promise<{ success: boolean; message: string }> {
+  return updateRoomMaintenanceStatus("Trống", roomId, roomCode);
 }

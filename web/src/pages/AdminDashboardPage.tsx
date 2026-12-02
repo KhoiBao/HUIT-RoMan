@@ -1661,7 +1661,7 @@ export default function AdminDashboardPage() {
                         required
                         value={manualForm.startTime}
                         minTime="06:30"
-                        maxTime="22:00"
+                        maxTime="23:00"
                         stepMinutes={15}
                         onChange={(val) =>
                           setManualForm({
@@ -1678,7 +1678,7 @@ export default function AdminDashboardPage() {
                         required
                         value={manualForm.endTime}
                         minTime={manualForm.startTime || "07:00"}
-                        maxTime="22:00"
+                        maxTime="23:00"
                         stepMinutes={15}
                         onChange={(val) =>
                           setManualForm({ ...manualForm, endTime: val })

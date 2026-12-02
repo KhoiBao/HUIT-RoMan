@@ -217,22 +217,29 @@ namespace HUIT_RoMan.Application.Modules.Booking.Services
                 // Giờ phục vụ do quản trị cấu hình chỉ áp dụng cho phòng Thư viện
                 // (trừ phòng hội thảo/hội trường — không thuộc giờ phục vụ thư viện)
                 // và cho mọi vai trò (sinh viên, giảng viên, nhân viên, admin).
+                System.Collections.Generic.IReadOnlyDictionary<int, WorkingDayConfig>? libraryWeek = null;
                 if (_workingHours != null
                     && IsLibraryRoom(room)
                     && !StudentBookingPolicy.IsHallRoomType(room.RoomType?.Name))
                 {
-                    var week = await _workingHours.GetWeekAsync();
-                    var hoursError = _workingHours.Validate(week, detail.StartAt, detail.EndAt);
+                    libraryWeek = await _workingHours.GetWeekAsync();
+                    var hoursError = _workingHours.Validate(libraryWeek, detail.StartAt, detail.EndAt);
                     if (hoursError != null)
                         return ApiResponse<BookingResponseDto>.ErrorResponse(hoursError, BookingReasonCodes.OutsideLibraryHours);
                 }
 
                 if (StudentBookingPolicy.IsStudent(_currentUser.Role))
                 {
+                    if (libraryWeek == null && _workingHours != null)
+                    {
+                        libraryWeek = await _workingHours.GetWeekAsync();
+                    }
+
                     var windowError = StudentBookingPolicy.ValidateWindow(
                         detail.StartAt,
                         detail.EndAt,
-                        DateTime.UtcNow);
+                        DateTime.UtcNow,
+                        libraryWeek);
 
                     if (windowError != null)
                         return ApiResponse<BookingResponseDto>.ErrorResponse(windowError, BookingReasonCodes.InvalidStudentWindow);

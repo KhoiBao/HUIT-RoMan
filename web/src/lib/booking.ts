@@ -1,6 +1,13 @@
 import { api } from "./api";
 import { toISODateString, type Period } from "./schedule";
 import { formatTime24h, formatDateTime24h } from "./dateTimeFormat";
+import {
+  DEFAULT_LIBRARY_OPEN_TIME,
+  DEFAULT_LIBRARY_CLOSE_TIME,
+  WEEKDAY_LABELS,
+  getLibraryDayConfig,
+  type WorkingHourDay,
+} from "./workingHours";
 
 export interface AvailableRoom {
   roomId: number;
@@ -128,6 +135,8 @@ export interface BookingValidationOptions {
   now?: Date;
   /** Sức chứa nhỏ nhất trong các phòng đã chọn (nếu có). */
   maxCapacity?: number;
+  /** Cấu hình giờ phục vụ của Thư viện theo ngày trong tuần. */
+  workingHours?: WorkingHourDay[];
 }
 
 export interface AvailableRoomGroup {
@@ -150,9 +159,9 @@ export interface RoomBuildingGroup {
 /** Nhóm phòng theo khu vực khi đặt theo khung giờ. */
 export type AvailableRoomScope = "hall" | "library" | "all";
 
-/** Khung giờ mượn phòng dành cho sinh viên tại Thư viện HUIT. */
-export const STUDENT_OPEN_TIME = "07:00";
-export const STUDENT_CLOSE_TIME = "20:00";
+/** Khung giờ mượn phòng mặc định dành cho sinh viên tại Thư viện HUIT. */
+export const STUDENT_OPEN_TIME = DEFAULT_LIBRARY_OPEN_TIME;
+export const STUDENT_CLOSE_TIME = DEFAULT_LIBRARY_CLOSE_TIME;
 export const STUDENT_MAX_DURATION_MINUTES = 120;
 /** Sinh viên chỉ được đặt phòng thư viện trước tối đa 2 tuần. */
 export const STUDENT_MAX_ADVANCE_DAYS = 14;
@@ -385,11 +394,13 @@ function isSameLocalDate(a: Date, b: Date): boolean {
 
 /**
  * Kiểm tra khung giờ đặt phòng của sinh viên:
- * 07:00–20:00, không Chủ Nhật, tối đa 2 giờ và không ở quá khứ.
+ * theo giờ phục vụ Thư viện của ngày đã chọn (mặc định 07:00–20:00, nghỉ Chủ Nhật),
+ * tối đa 2 giờ và không ở quá khứ.
  */
 export function validateStudentBookingWindow(
   form: BookingFormState,
-  now: Date = new Date()
+  now: Date = new Date(),
+  workingHours?: WorkingHourDay[]
 ): ValidationResult {
   const errors: Record<string, string> = {};
 
@@ -398,6 +409,19 @@ export function validateStudentBookingWindow(
   }
 
   const date = form.date ? parseLocalDate(form.date) : null;
+  const dayConfig =
+    date && workingHours && workingHours.length > 0
+      ? getLibraryDayConfig(workingHours, date)
+      : {
+          dayOfWeek: date ? date.getDay() : 1,
+          openTime: STUDENT_OPEN_TIME,
+          closeTime: STUDENT_CLOSE_TIME,
+          isClosed: date ? date.getDay() === 0 : false,
+        };
+
+  const openMinutes = parseClockMinutes(dayConfig.openTime) ?? STUDENT_OPEN_MINUTES;
+  const closeMinutes = parseClockMinutes(dayConfig.closeTime) ?? STUDENT_CLOSE_MINUTES;
+
   if (!form.date) {
     errors.date = "Vui lòng chọn ngày sử dụng phòng.";
   } else if (!date) {
@@ -411,8 +435,11 @@ export function validateStudentBookingWindow(
       errors.date = "Không thể đặt phòng cho ngày trong quá khứ.";
     } else if (date > lastBookable) {
       errors.date = "Chỉ được đặt phòng trước tối đa 2 tuần.";
-    } else if (date.getDay() === 0) {
-      errors.date = "Thư viện không phục vụ mượn phòng vào Chủ Nhật.";
+    } else if (dayConfig.isClosed) {
+      errors.date =
+        date.getDay() === 0
+          ? "Thư viện không phục vụ mượn phòng vào Chủ Nhật."
+          : `Thư viện không phục vụ mượn phòng vào ${WEEKDAY_LABELS[date.getDay()]}.`;
     }
   }
 
@@ -423,16 +450,16 @@ export function validateStudentBookingWindow(
     errors.startTime = "Vui lòng chọn giờ bắt đầu.";
   } else if (start === null) {
     errors.startTime = "Giờ bắt đầu không hợp lệ.";
-  } else if (start < STUDENT_OPEN_MINUTES) {
-    errors.startTime = "Sinh viên chỉ có thể đặt phòng từ 07:00.";
+  } else if (start < openMinutes) {
+    errors.startTime = `Sinh viên chỉ có thể đặt phòng từ ${dayConfig.openTime}.`;
   }
 
   if (!form.endTime) {
     errors.endTime = "Vui lòng chọn giờ kết thúc.";
   } else if (end === null) {
     errors.endTime = "Giờ kết thúc không hợp lệ.";
-  } else if (end > STUDENT_CLOSE_MINUTES) {
-    errors.endTime = "Sinh viên phải trả phòng trước 20:00.";
+  } else if (end > closeMinutes) {
+    errors.endTime = `Sinh viên phải trả phòng trước ${dayConfig.closeTime}.`;
   }
 
   if (start !== null && end !== null) {
@@ -458,36 +485,51 @@ export function validateStudentBookingWindow(
 
 /**
  * Gợi ý lượt đặt gần nhất còn hợp lệ cho sinh viên.
- * Bỏ qua Chủ Nhật, thời gian đã qua và các lượt kết thúc sau 20:00.
+ * Bỏ qua ngày nghỉ, thời gian đã qua và các lượt kết thúc sau giờ đóng cửa.
  */
 export function getNextStudentBookingSlot(
-  now: Date = new Date()
+  now: Date = new Date(),
+  workingHours?: WorkingHourDay[]
 ): { date: string; startTime: string; endTime: string } {
   const day = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  let startMinutes = STUDENT_OPEN_MINUTES;
+  const nowMinutes = now.getHours() * 60 + now.getMinutes();
 
-  if (day.getDay() !== 0) {
-    const nowMinutes = now.getHours() * 60 + now.getMinutes();
-    if (nowMinutes >= STUDENT_OPEN_MINUTES) {
-      const candidate = Math.ceil((nowMinutes + 15) / 15) * 15;
-      if (candidate + 60 <= STUDENT_CLOSE_MINUTES) {
-        startMinutes = candidate;
-      } else {
-        day.setDate(day.getDate() + 1);
-      }
+  for (let offset = 0; offset <= STUDENT_MAX_ADVANCE_DAYS; offset++) {
+    const candidateDay = new Date(day);
+    candidateDay.setDate(day.getDate() + offset);
+    const config =
+      workingHours && workingHours.length > 0
+        ? getLibraryDayConfig(workingHours, candidateDay)
+        : {
+            dayOfWeek: candidateDay.getDay(),
+            openTime: STUDENT_OPEN_TIME,
+            closeTime: STUDENT_CLOSE_TIME,
+            isClosed: candidateDay.getDay() === 0,
+          };
+
+    if (config.isClosed) continue;
+
+    const openMin = parseClockMinutes(config.openTime) ?? STUDENT_OPEN_MINUTES;
+    const closeMin = parseClockMinutes(config.closeTime) ?? STUDENT_CLOSE_MINUTES;
+
+    let startMinutes = openMin;
+    if (offset === 0 && nowMinutes >= openMin) {
+      startMinutes = Math.ceil((nowMinutes + 15) / 15) * 15;
     }
-  } else {
-    day.setDate(day.getDate() + 1);
-  }
 
-  while (day.getDay() === 0) {
-    day.setDate(day.getDate() + 1);
+    if (startMinutes + 60 <= closeMin) {
+      return {
+        date: toISODateString(candidateDay),
+        startTime: formatClock(startMinutes),
+        endTime: formatClock(startMinutes + 60),
+      };
+    }
   }
 
   return {
     date: toISODateString(day),
-    startTime: formatClock(startMinutes),
-    endTime: formatClock(startMinutes + 60),
+    startTime: STUDENT_OPEN_TIME,
+    endTime: formatClock(STUDENT_OPEN_MINUTES + 60),
   };
 }
 
@@ -555,7 +597,7 @@ export function validateBookingForm(
   }
 
   if (student) {
-    const windowResult = validateStudentBookingWindow(form, now);
+    const windowResult = validateStudentBookingWindow(form, now, options.workingHours);
     Object.assign(errors, windowResult.errors);
   } else if (!form.date) {
     errors.date = "Vui lòng chọn ngày sử dụng phòng.";

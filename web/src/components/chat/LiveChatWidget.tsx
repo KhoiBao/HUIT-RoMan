@@ -15,6 +15,7 @@ import {
   fetchOnDutyStaff,
   joinConversationGroup,
   leaveConversationGroup,
+  onHubConnectionChange,
   sendHubMessage,
   sendHubTyping,
   startChatHub,
@@ -45,6 +46,17 @@ export function LiveChatWidget() {
         window.location.pathname.startsWith("/staff")));
   const isOpenRef = useRef(isOpen);
   isOpenRef.current = isOpen;
+  const conversationRef = useRef<ChatConversationItem | null>(conversation);
+  conversationRef.current = conversation;
+
+  // Đồng bộ trạng thái kết nối SignalR thực tế
+  useEffect(() => {
+    if (!user || isStaff) {
+      setIsConnected(false);
+      return;
+    }
+    return onHubConnectionChange(setIsConnected);
+  }, [user, isStaff]);
 
   // Cuộn xuống tin nhắn mới nhất
   const scrollToBottom = useCallback((smooth = true) => {
@@ -75,80 +87,89 @@ export function LiveChatWidget() {
       setIsConnected(false);
       setIsOpen(false);
       setIsMinimized(false);
+      if (!user) {
+        stopChatHub().catch(() => {});
+      }
       return;
     }
 
     let active = true;
     let activeConvId: number | null = null;
+    let attachedHub: Awaited<ReturnType<typeof startChatHub>> = null;
+
+    const handleReceiveMessage = (msg: ChatMessageItem) => {
+      if (!active) return;
+      const currentConvId = conversationRef.current?.id;
+      if (currentConvId && msg.chatConversationId && currentConvId !== msg.chatConversationId) {
+        return;
+      }
+
+      setMessages((prev) => {
+        if (prev.some((m) => m.id === msg.id)) return prev;
+        return [...prev, msg];
+      });
+
+      if (!isOpenRef.current && msg.isFromStaff) {
+        setUnreadCount((c) => c + 1);
+      }
+      scrollToBottom();
+    };
+
+    const handleUserTyping = (data: { isStaff: boolean; isTyping: boolean }) => {
+      if (!active) return;
+      if (data.isStaff) {
+        setIsStaffTyping(data.isTyping);
+        if (data.isTyping) {
+          scrollToBottom();
+        }
+      }
+    };
+
+    const handleConversationClosed = () => {
+      if (!active) return;
+      setConversation((prev) => (prev ? { ...prev, status: "Closed" } : null));
+    };
+
+    const handleConversationDeleted = () => {
+      if (!active) return;
+      setConversation(null);
+      setMessages([]);
+    };
+
+    const handleMessageDeleted = (data: { conversationId: number; messageId: number }) => {
+      if (!active) return;
+      setMessages((prev) => prev.filter((m) => m.id !== data.messageId));
+    };
+
+    const handleConversationAssigned = (updatedConv: ChatConversationItem) => {
+      if (!active) return;
+      setConversation((prev) => (prev ? { ...prev, ...updatedConv } : updatedConv));
+    };
 
     setConversation(null);
     setMessages([]);
     setUnreadCount(0);
     setIsStaffTyping(false);
-    setIsConnected(false);
 
     async function initChat() {
       try {
-        const hub = await startChatHub();
+        const [hub, conv] = await Promise.all([
+          startChatHub(),
+          fetchMyActiveConversation(),
+        ]);
         if (!active) return;
+
         if (hub) {
+          attachedHub = hub;
           setIsConnected(true);
-
-          // Nhận tin nhắn mới
-          hub.off("ReceiveMessage");
-          hub.on("ReceiveMessage", (msg: ChatMessageItem) => {
-            setMessages((prev) => {
-              if (prev.some((m) => m.id === msg.id)) return prev;
-              return [...prev, msg];
-            });
-
-            // Nếu widget đang đóng và tin nhắn từ nhân viên -> tăng badge chưa đọc
-            if (!isOpenRef.current && msg.isFromStaff) {
-              setUnreadCount((c) => c + 1);
-            }
-            scrollToBottom();
-          });
-
-          // Nhận trạng thái soạn tin
-          hub.off("UserTyping");
-          hub.on("UserTyping", (data: { isStaff: boolean; isTyping: boolean }) => {
-            if (data.isStaff) {
-              setIsStaffTyping(data.isTyping);
-              if (data.isTyping) {
-                scrollToBottom();
-              }
-            }
-          });
-
-          // Cuộc trò chuyện bị đóng bởi cán bộ
-          hub.off("ConversationClosed");
-          hub.on("ConversationClosed", () => {
-            setConversation((prev) => (prev ? { ...prev, status: "Closed" } : null));
-          });
-
-          // Cuộc trò chuyện bị xóa bởi cán bộ quản lý
-          hub.off("ConversationDeleted");
-          hub.on("ConversationDeleted", () => {
-            setConversation(null);
-            setMessages([]);
-          });
-
-          // Tin nhắn bị xóa bởi cán bộ quản lý
-          hub.off("MessageDeleted");
-          hub.on("MessageDeleted", (data: { conversationId: number; messageId: number }) => {
-            setMessages((prev) => prev.filter((m) => m.id !== data.messageId));
-          });
-
-          // Cuộc trò chuyện được cán bộ trực ban tiếp nhận
-          hub.off("ConversationAssigned");
-          hub.on("ConversationAssigned", (updatedConv: ChatConversationItem) => {
-            setConversation((prev) => (prev ? { ...prev, ...updatedConv } : updatedConv));
-          });
+          hub.on("ReceiveMessage", handleReceiveMessage);
+          hub.on("UserTyping", handleUserTyping);
+          hub.on("ConversationClosed", handleConversationClosed);
+          hub.on("ConversationDeleted", handleConversationDeleted);
+          hub.on("MessageDeleted", handleMessageDeleted);
+          hub.on("ConversationAssigned", handleConversationAssigned);
         }
 
-        // Tải hội thoại hoạt động
-        const conv = await fetchMyActiveConversation();
-        if (!active) return;
         setConversation(conv);
         setMessages(conv.messages || []);
         activeConvId = conv.id;
@@ -164,13 +185,32 @@ export function LiveChatWidget() {
 
     return () => {
       active = false;
+      if (attachedHub) {
+        attachedHub.off("ReceiveMessage", handleReceiveMessage);
+        attachedHub.off("UserTyping", handleUserTyping);
+        attachedHub.off("ConversationClosed", handleConversationClosed);
+        attachedHub.off("ConversationDeleted", handleConversationDeleted);
+        attachedHub.off("MessageDeleted", handleMessageDeleted);
+        attachedHub.off("ConversationAssigned", handleConversationAssigned);
+      }
       if (activeConvId) {
         leaveConversationGroup(activeConvId).catch(() => { });
       }
-      // Ngắt kết nối để tài khoản kế tiếp không dùng lại phiên chat cũ.
-      stopChatHub().catch(() => { });
     };
   }, [user?.id, isStaff, scrollToBottom]);
+
+  // Khi kết nối lại sau gián đoạn, đồng bộ lại tin nhắn mới nhất
+  useEffect(() => {
+    if (!isConnected || !user || isStaff) return;
+    fetchMyActiveConversation()
+      .then((conv) => {
+        if (!conv) return;
+        setConversation(conv);
+        setMessages(conv.messages || []);
+        joinConversationGroup(conv.id).catch(() => {});
+      })
+      .catch(() => {});
+  }, [isConnected, user?.id, isStaff]);
 
   // Tự động tải lại hội thoại và cuộn khi mở widget hoặc có tin mới
   useEffect(() => {

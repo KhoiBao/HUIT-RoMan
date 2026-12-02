@@ -1047,12 +1047,11 @@ export function groupSchedulesByRoomAndDate(
 export function getSuggestedBookingSlot(
   selectedDate: string,
   todayKey: string,
-  currentMinutes: number
+  currentMinutes: number,
+  openMin = MATRIX_TIMELINE_START_MIN,
+  closeMin = MATRIX_TIMELINE_END_MIN
 ): { start: string; end: string } | null {
   if (selectedDate < todayKey) return null;
-
-  const openMin = MATRIX_TIMELINE_START_MIN;
-  const closeMin = MATRIX_TIMELINE_END_MIN;
 
   let startMin = openMin;
   if (selectedDate === todayKey) {
