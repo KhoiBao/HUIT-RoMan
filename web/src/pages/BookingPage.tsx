@@ -3011,25 +3011,6 @@ export default function BookingPage() {
                                     return (
                                       <>
                                         <div className="table-actions-group">
-                                          {item.isApproved && (
-                                            <button
-                                              type="button"
-                                              className="btn-table-checkin"
-                                              disabled={
-                                                checkInInfo !== null && checkInInfo.state !== "open"
-                                              }
-                                              onClick={() => openCheckInModal(item.detail, item.booking, item.session)}
-                                              title={
-                                                checkInInfo && checkInInfo.state !== "open"
-                                                  ? checkInInfo.message
-                                                  : "Nhập mã nhận phòng để xác nhận nhận phòng"
-                                              }
-                                            >
-                                              <ZapIcon size={13} />
-                                              <span>Nhận phòng</span>
-                                            </button>
-                                          )}
-
                                           {item.isInUse && (
                                             <button
                                               type="button"
@@ -3040,12 +3021,6 @@ export default function BookingPage() {
                                               <CheckIcon size={13} />
                                               <span>Trả phòng</span>
                                             </button>
-                                          )}
-
-                                          {item.isCancelExpired && checkInInfo?.state !== "open" && (
-                                            <span className="cancel-deadline-note">
-                                              Đã quá hạn hủy trực tuyến — liên hệ quản lý thư viện
-                                            </span>
                                           )}
 
                                           <button
@@ -3067,18 +3042,31 @@ export default function BookingPage() {
                                               style={{ top: rowMenu.top, left: rowMenu.left }}
                                               role="menu"
                                             >
-                                              {item.isApproved && (
+                                              <button
+                                                type="button"
+                                                role="menuitem"
+                                                className="row-actions-menu-item"
+                                                onClick={() => {
+                                                  closeMenu();
+                                                  setViewingDetailItem(item);
+                                                }}
+                                              >
+                                                <InfoIcon size={14} />
+                                                <span>Chi tiết đặt phòng</span>
+                                              </button>
+
+                                              {item.isApproved && checkInInfo?.state === "open" && (
                                                 <button
                                                   type="button"
                                                   role="menuitem"
-                                                  className="row-actions-menu-item"
+                                                  className="row-actions-menu-item accent-blue"
                                                   onClick={() => {
                                                     closeMenu();
                                                     openCheckInModal(item.detail, item.booking, item.session);
                                                   }}
                                                 >
-                                                  <InfoIcon size={14} />
-                                                  <span>Chi tiết nhận phòng</span>
+                                                  <ZapIcon size={14} />
+                                                  <span>Nhận phòng</span>
                                                 </button>
                                               )}
                                               {item.canCancel && (
@@ -3117,19 +3105,6 @@ export default function BookingPage() {
                                                   <span>Gia hạn sử dụng</span>
                                                 </button>
                                               )}
-
-                                              <button
-                                                type="button"
-                                                role="menuitem"
-                                                className="row-actions-menu-item"
-                                                onClick={() => {
-                                                  closeMenu();
-                                                  setViewingDetailItem(item);
-                                                }}
-                                              >
-                                                <InfoIcon size={14} />
-                                                <span>Chi tiết đặt phòng</span>
-                                              </button>
 
                                               <button
                                                 type="button"
@@ -3283,9 +3258,16 @@ export default function BookingPage() {
                       </div>
                     )}
                   </div>
+
+                  {viewingDetailItem.isCancelExpired && (
+                    <div className="booking-detail-deadline-banner">
+                      <AlertTriangleIcon size={15} />
+                      <span>Đã quá hạn hủy trực tuyến — liên hệ quản lý thư viện</span>
+                    </div>
+                  )}
                 </div>
 
-                <div className="modal-footer" style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "8px" }}>
+                <div className="modal-footer booking-detail-modal-footer">
                   <button
                     type="button"
                     className="btn-outline"
@@ -3300,55 +3282,52 @@ export default function BookingPage() {
                     <span>Lịch sử duyệt</span>
                   </button>
 
-                  {viewingDetailItem.isCancelExpired && (
-                    <span className="cancel-deadline-note">
-                      Đã quá hạn hủy trực tuyến — liên hệ quản lý thư viện
-                    </span>
-                  )}
-                  {viewingDetailItem.isApproved && (() => {
-                    const modalCheckIn = viewingDetailItem.booking.checkInWindow?.startAt
-                      ? evaluateCheckInWindow(viewingDetailItem.booking.checkInWindow.startAt, nowWithOffset)
-                      : null;
-                    if (modalCheckIn && modalCheckIn.state !== "open") return null;
-                    return (
+                  <div className="booking-detail-modal-footer-actions">
+                    {viewingDetailItem.isApproved && (() => {
+                      const modalCheckIn = viewingDetailItem.booking.checkInWindow?.startAt
+                        ? evaluateCheckInWindow(viewingDetailItem.booking.checkInWindow.startAt, nowWithOffset)
+                        : null;
+                      if (modalCheckIn && modalCheckIn.state !== "open") return null;
+                      return (
+                        <button
+                          type="button"
+                          className="btn-table-checkin"
+                          onClick={() => {
+                            const target = viewingDetailItem;
+                            setViewingDetailItem(null);
+                            openCheckInModal(target.detail, target.booking, target.session);
+                          }}
+                        >
+                          <ZapIcon size={13} />
+                          <span>Nhận phòng</span>
+                        </button>
+                      );
+                    })()}
+                    {viewingDetailItem.canCancel && (
                       <button
                         type="button"
-                        className="btn-table-checkin"
+                        className="btn-table-cancel"
                         onClick={() => {
-                          const target = viewingDetailItem;
+                          const target = viewingDetailItem.booking;
+                          const detail = viewingDetailItem.detail.roomId > 0
+                            ? viewingDetailItem.detail
+                            : undefined;
                           setViewingDetailItem(null);
-                          openCheckInModal(target.detail, target.booking, target.session);
+                          openCancelForm(target, detail);
                         }}
                       >
-                        <ZapIcon size={13} />
-                        <span>Nhận phòng</span>
+                        <BanIcon size={13} />
+                        <span>Hủy lịch nhận phòng</span>
                       </button>
-                    );
-                  })()}
-                  {viewingDetailItem.canCancel && (
+                    )}
                     <button
                       type="button"
-                      className="btn-table-cancel"
-                      onClick={() => {
-                        const target = viewingDetailItem.booking;
-                        const detail = viewingDetailItem.detail.roomId > 0
-                          ? viewingDetailItem.detail
-                          : undefined;
-                        setViewingDetailItem(null);
-                        openCancelForm(target, detail);
-                      }}
+                      className="btn-outline"
+                      onClick={() => setViewingDetailItem(null)}
                     >
-                      <BanIcon size={13} />
-                      <span>Hủy lịch nhận phòng</span>
+                      Đóng
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn-outline"
-                    onClick={() => setViewingDetailItem(null)}
-                  >
-                    Đóng
-                  </button>
+                  </div>
                 </div>
               </div>
             </div>

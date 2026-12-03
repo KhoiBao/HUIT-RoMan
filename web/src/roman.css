@@ -2555,6 +2555,52 @@
   line-height: 1.4;
 }
 
+.booking-detail-deadline-banner {
+  margin-top: 12px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #b45309;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.booking-detail-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 20px;
+}
+
+.booking-detail-modal-footer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.modal-footer .btn-outline,
+.modal-footer .btn-table-checkin,
+.modal-footer .btn-table-cancel,
+.modal-footer .btn-primary {
+  padding: 7px 14px;
+  font-size: 13px;
+  line-height: 1.3;
+  border-radius: 7px;
+  min-height: 34px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 .cancel-booking-modal {
   max-width: 520px;
   width: 100%;
@@ -5768,13 +5814,88 @@
 .admin-workspace-layout.dark-mode :is(.admin-modal-box, .admin-modal-content) .form-field select,
 .admin-workspace-layout.dark-mode :is(.admin-modal-box, .admin-modal-content) .form-field textarea,
 .admin-workspace-layout.dark-mode :is(.admin-modal-box, .admin-modal-content) .admin-input,
-.admin-workspace-layout.dark-mode :is(.admin-modal-box, .admin-modal-content) .admin-textarea {
+.admin-workspace-layout.dark-mode :is(.admin-modal-box, .admin-modal-content) .admin-textarea,
+.admin-workspace-layout.dark-mode :is(.admin-modal-box, .admin-modal-content) .admin-select {
   background: var(--rp-soft);
   border-color: var(--rp-border-strong);
   color: var(--rp-title);
 }
-.admin-workspace-layout.dark-mode :is(.admin-modal-box, .admin-modal-content) .form-field select {
+.admin-workspace-layout.dark-mode :is(.admin-modal-box, .admin-modal-content) .form-field select,
+.admin-workspace-layout.dark-mode :is(.admin-modal-box, .admin-modal-content) .admin-select {
   color-scheme: dark;
+}
+
+/* Hộp thoại xác nhận duyệt & điều chỉnh phòng/thời gian */
+.approve-confirm-modal {
+  max-width: 560px;
+}
+
+.approve-confirm-modal .modal-body {
+  padding: 16px 20px;
+  gap: 12px;
+}
+
+.approve-confirm-modal .modal-prompt-text {
+  margin: 0;
+}
+
+.approve-confirm-modal .confirm-item-details {
+  padding: 10px 14px;
+  margin-bottom: 0;
+  gap: 6px;
+}
+
+.approve-adjust-card {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.approve-adjust-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.approve-adjust-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.approve-adjust-field label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.approve-adjust-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 540px) {
+  .approve-adjust-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.admin-workspace-layout.dark-mode .approve-adjust-card {
+  background: var(--rp-soft);
+  border-color: var(--rp-border);
+}
+
+.admin-workspace-layout.dark-mode .approve-adjust-title {
+  color: var(--rp-title);
+}
+
+.admin-workspace-layout.dark-mode .approve-adjust-field label {
+  color: var(--rp-text-muted);
 }
 .admin-workspace-layout.dark-mode .checkout-summary-banner,
 .admin-workspace-layout.dark-mode .checklist-group {

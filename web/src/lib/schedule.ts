@@ -684,6 +684,8 @@ export function buildRoomTimelineSegments(
   const first = activeSchedules[0];
   pushGap(`pre-gap-${room.id}`, bookableStartMin, Math.max(bookableStartMin, first.startMin));
 
+  let maxCoveredEndMin = bookableStartMin;
+
   // Duyệt qua từng ca đặt
   for (let i = 0; i < activeSchedules.length; i++) {
     const item = activeSchedules[i];
@@ -691,6 +693,7 @@ export function buildRoomTimelineSegments(
     const startStr = minutesToTimeString(item.startMin);
     const endStr = minutesToTimeString(item.endMin);
     const pos = position(item.startMin, item.endMin);
+    maxCoveredEndMin = Math.max(maxCoveredEndMin, item.endMin);
 
     const isPending = s.status === "Chờ duyệt";
     const isInUse =
@@ -738,16 +741,15 @@ export function buildRoomTimelineSegments(
       booking: s,
     });
 
-    // Khoảng trống giữa ca i và ca i+1
+    // Khoảng trống giữa ca i và ca i+1 (tính theo mốc kết thúc xa nhất đã phủ)
     if (i < activeSchedules.length - 1) {
       const next = activeSchedules[i + 1];
-      pushGap(`mid-gap-${room.id}-${i}`, item.endMin, next.startMin);
+      pushGap(`mid-gap-${room.id}-${i}`, maxCoveredEndMin, next.startMin);
     }
   }
 
   // Khoảng trống sau ca cuối cùng
-  const last = activeSchedules[activeSchedules.length - 1];
-  pushGap(`post-gap-${room.id}`, last.endMin, bookableEndMin);
+  pushGap(`post-gap-${room.id}`, maxCoveredEndMin, bookableEndMin);
 
   return segments;
 }

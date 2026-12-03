@@ -154,6 +154,9 @@ export default function SchedulePage() {
   const [hoverCard, setHoverCard] = useState<{
     x: number;
     y: number;
+    title?: string;
+    timeRange?: string;
+    badgeText?: string;
     bookedByName?: string;
     representativeName?: string;
     purpose?: string;
@@ -1105,7 +1108,12 @@ export default function SchedulePage() {
           {/* Chế độ Ngày */}
           {!viewsBlocked && viewMode === "day" && (
             <div className="matrix-table-container">
-              <div className="matrix-table">
+              <div
+                className="matrix-table"
+                style={{
+                  minWidth: `${Math.max(1100, 260 + timelineWindow.columns.length * 130)}px`,
+                }}
+              >
                 <div className="matrix-header-row">
                   <div className="matrix-cell-corner">
                     <span className="corner-title">KHU VỰC PHÒNG</span>
@@ -1396,6 +1404,16 @@ export default function SchedulePage() {
                                 setDetailSelection({ room, segment });
 
                               const repName = getRepresentativeName(segment.booking, segment.title);
+                              const durationMin = Math.max(
+                                0,
+                                segment.endMinutes - segment.startMinutes
+                              );
+                              const sizeTierClass =
+                                durationMin < 30
+                                  ? "is-micro"
+                                  : durationMin < 60
+                                    ? "is-compact"
+                                    : "";
 
                               return (
                                 <div
@@ -1404,7 +1422,7 @@ export default function SchedulePage() {
                                   tabIndex={0}
                                   className={`segment-card segment-${segment.type} ${
                                     segment.isPending ? "is-pending" : ""
-                                  }`}
+                                  } ${sizeTierClass}`}
                                   style={segmentStyle}
                                   onClick={openDetail}
                                   onKeyDown={keyboardActivate(openDetail)}
@@ -1414,6 +1432,9 @@ export default function SchedulePage() {
                                           setHoverCard({
                                             x: event.clientX,
                                             y: event.clientY,
+                                            title: segment.title,
+                                            timeRange: `${segment.startTimeStr} - ${segment.endTimeStr}`,
+                                            badgeText: segment.badgeText,
                                             bookedByName:
                                               segment.booking?.bookedByName,
                                             representativeName: repName,
@@ -1434,6 +1455,9 @@ export default function SchedulePage() {
                                           setHoverCard({
                                             x: rect.left,
                                             y: rect.bottom - 8,
+                                            title: segment.title,
+                                            timeRange: `${segment.startTimeStr} - ${segment.endTimeStr}`,
+                                            badgeText: segment.badgeText,
                                             bookedByName:
                                               segment.booking?.bookedByName,
                                             representativeName: repName,
@@ -1449,40 +1473,59 @@ export default function SchedulePage() {
                                   }
                                   title={`${segment.title || "Lịch đặt phòng"} (${segment.startTimeStr} - ${segment.endTimeStr})`}
                                 >
-                                  <div className="card-top-row">
-                                    <span className="card-time-span">
-                                      {segment.type === "in-use" && (
-                                        <span className="card-live-dot">●</span>
-                                      )}
-                                      {segment.type === "conference" && (
-                                        <span className="card-speaker-icon"><MegaphoneIcon size={12} className="inline-block" /></span>
-                                      )}
-                                      {segment.startTimeStr} -{" "}
-                                      {segment.endTimeStr}
-                                    </span>
-                                    {segment.badgeText && (
-                                      <span
-                                        className={`card-status-badge ${segment.type}`}
-                                      >
-                                        {segment.badgeText}
+                                  {durationMin < 30 ? (
+                                    <div className="card-micro-stack">
+                                      <span className="card-micro-line">
+                                        {segment.type === "in-use" && (
+                                          <span className="card-live-dot">● </span>
+                                        )}
+                                        {segment.startTimeStr}
                                       </span>
-                                    )}
-                                  </div>
-
-                                  <div className="card-activity-name">
-                                    {segment.title}
-                                  </div>
-
-                                  {repName && repName !== segment.booking?.bookedByName && (
-                                    <div style={{ fontSize: "11px", fontWeight: 500, opacity: 0.9, marginTop: "2px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                                      Đại diện: <strong>{repName}</strong>
+                                      <span className="card-micro-line card-micro-end">
+                                        {segment.endTimeStr}
+                                      </span>
                                     </div>
-                                  )}
+                                  ) : (
+                                    <>
+                                      <div className="card-top-row">
+                                        <span className="card-time-span">
+                                          {segment.type === "in-use" && (
+                                            <span className="card-live-dot">●</span>
+                                          )}
+                                          {segment.type === "conference" && (
+                                            <span className="card-speaker-icon"><MegaphoneIcon size={12} className="inline-block" /></span>
+                                          )}
+                                          {durationMin < 60
+                                            ? `${segment.startTimeStr}-${segment.endTimeStr}`
+                                            : `${segment.startTimeStr} - ${segment.endTimeStr}`}
+                                        </span>
+                                        {durationMin >= 60 && segment.badgeText && (
+                                          <span
+                                            className={`card-status-badge ${segment.type}`}
+                                          >
+                                            {segment.badgeText}
+                                          </span>
+                                        )}
+                                      </div>
 
-                                  {segment.subtitle && (
-                                    <div className="card-sub-info">
-                                      {segment.subtitle}
-                                    </div>
+                                      <div className="card-activity-name">
+                                        {segment.title}
+                                      </div>
+
+                                      {durationMin >= 60 &&
+                                        repName &&
+                                        repName !== segment.booking?.bookedByName && (
+                                          <div style={{ fontSize: "11px", fontWeight: 500, opacity: 0.9, marginTop: "2px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                            Đại diện: <strong>{repName}</strong>
+                                          </div>
+                                        )}
+
+                                      {durationMin >= 60 && segment.subtitle && (
+                                        <div className="card-sub-info">
+                                          {segment.subtitle}
+                                        </div>
+                                      )}
+                                    </>
                                   )}
                                 </div>
                               );
@@ -1849,13 +1892,26 @@ export default function SchedulePage() {
           className="schedule-hover-float"
           role="tooltip"
           style={{
-            left: Math.min(hoverCard.x + 14, window.innerWidth - 272),
+            left: Math.min(hoverCard.x + 14, window.innerWidth - 280),
             top:
-              hoverCard.y > window.innerHeight - 110
-                ? hoverCard.y - 88
+              hoverCard.y > window.innerHeight - 150
+                ? Math.max(12, hoverCard.y - 128)
                 : hoverCard.y + 18,
           }}
         >
+          {(hoverCard.title || hoverCard.timeRange) && (
+            <div className="schedule-hover-head">
+              {hoverCard.timeRange && (
+                <span className="schedule-hover-time">{hoverCard.timeRange}</span>
+              )}
+              {hoverCard.badgeText && (
+                <span className="schedule-hover-badge">{hoverCard.badgeText}</span>
+              )}
+              {hoverCard.title && (
+                <strong className="schedule-hover-title">{hoverCard.title}</strong>
+              )}
+            </div>
+          )}
           <span>
             <em>Người đặt</em>
             {hoverCard.bookedByName || "Không có thông tin"}

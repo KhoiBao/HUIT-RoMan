@@ -1549,7 +1549,7 @@ export default function AdminUsageSessionsTab({ onNotify }: Props) {
                   >
                     {violationTypes.map((t) => (
                       <option key={t.id} value={t.id}>
-                        {t.code} - {t.name} (Mức {t.severity})
+                        {t.code} - {t.name}
                       </option>
                     ))}
                   </select>

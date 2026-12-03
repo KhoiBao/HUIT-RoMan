@@ -686,4 +686,43 @@ describe("schedule range and view helpers", () => {
       end: "09:00",
     });
   });
+
+  it("buildRoomTimelineSegments prevents post-gap from overlapping an earlier longer booking", () => {
+    const room = {
+      id: 1,
+      name: "TV01",
+      roomCode: "TV01",
+      capacity: 6,
+      status: "Available",
+      roomTypeId: 1,
+      isBookingByPeriod: false,
+    };
+
+    const segments = buildRoomTimelineSegments(
+      room,
+      [
+        makeSchedule({
+          bookingDetailId: 1,
+          startAt: "20:00",
+          endAt: "21:00",
+          status: "Đang sử dụng",
+        }),
+        makeSchedule({
+          bookingDetailId: 2,
+          startAt: "20:15",
+          endAt: "20:30",
+          status: "Đã duyệt",
+        }),
+      ],
+      19 * 60 + 50,
+      7 * 60,
+      23 * 60,
+      7 * 60,
+      23 * 60
+    );
+
+    const postGap = segments.find((s) => s.id.startsWith("post-gap"));
+    expect(postGap?.startMinutes).toBe(21 * 60);
+    expect(postGap?.endMinutes).toBe(23 * 60);
+  });
 });

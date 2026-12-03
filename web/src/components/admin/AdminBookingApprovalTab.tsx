@@ -1776,7 +1776,7 @@ export default function AdminBookingApprovalTab({
           onClick={() => !autoSaving && setAutoConfirm(null)}
         >
           <div
-            className="admin-modal-content"
+            className="admin-modal-content approve-confirm-modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="auto-approve-modal-title"
@@ -1836,7 +1836,7 @@ export default function AdminBookingApprovalTab({
           onClick={() => setApproveTarget(null)}
         >
           <div
-            className="admin-modal-content"
+            className="admin-modal-content approve-confirm-modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="approve-modal-title"
@@ -1932,52 +1932,54 @@ export default function AdminBookingApprovalTab({
               </div>
 
               {approveTarget.type === "detail" && (
-                <div className="form-group-admin" style={{ marginTop: "14px" }}>
-                  <label
-                    style={{
-                      fontWeight: 600,
-                      color: "#334155",
-                      display: "block",
-                      marginBottom: "6px",
-                    }}
-                  >
-                    Điều chỉnh khi duyệt (tùy chọn):
-                  </label>
-                  <select
-                    className="admin-select"
-                    style={{ width: "100%", marginBottom: "8px" }}
-                    value={adjustRoomId}
-                    onChange={(e) => setAdjustRoomId(e.target.value)}
-                    title="Đổi phòng khác cho yêu cầu này nếu cần"
-                  >
-                    <option value="">
-                      Giữ nguyên phòng {approveTarget.detail?.roomCode}
-                    </option>
-                    {adjustRooms
-                      .filter((r) => r.id !== approveTarget.detail?.roomId)
-                      .map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.roomCode} — {r.roomName} ({r.capacity} người)
-                        </option>
-                      ))}
-                  </select>
-                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                    <input
-                      type="datetime-local"
-                      className="admin-select"
-                      style={{ flex: "1 1 180px" }}
-                      value={adjustStartAt}
-                      onChange={(e) => setAdjustStartAt(e.target.value)}
-                      aria-label="Giờ bắt đầu điều chỉnh"
-                    />
-                    <input
-                      type="datetime-local"
-                      className="admin-select"
-                      style={{ flex: "1 1 180px" }}
-                      value={adjustEndAt}
-                      onChange={(e) => setAdjustEndAt(e.target.value)}
-                      aria-label="Giờ kết thúc điều chỉnh"
-                    />
+                <div className="approve-adjust-card">
+                  <div className="approve-adjust-title">
+                    Điều chỉnh khi duyệt (tùy chọn)
+                  </div>
+
+                  <div className="approve-adjust-field">
+                    <label htmlFor="approve-adjust-room">Phòng sử dụng</label>
+                    <select
+                      id="approve-adjust-room"
+                      className="admin-input admin-select"
+                      value={adjustRoomId}
+                      onChange={(e) => setAdjustRoomId(e.target.value)}
+                      title="Đổi phòng khác cho yêu cầu này nếu cần"
+                    >
+                      <option value="">
+                        Giữ nguyên phòng {approveTarget.detail?.roomCode}
+                      </option>
+                      {adjustRooms
+                        .filter((r) => r.id !== approveTarget.detail?.roomId)
+                        .map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.roomCode} — {r.roomName} ({r.capacity} người)
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+
+                  <div className="approve-adjust-grid">
+                    <div className="approve-adjust-field">
+                      <label htmlFor="approve-adjust-start">Giờ bắt đầu</label>
+                      <input
+                        id="approve-adjust-start"
+                        type="datetime-local"
+                        className="admin-input admin-select"
+                        value={adjustStartAt}
+                        onChange={(e) => setAdjustStartAt(e.target.value)}
+                      />
+                    </div>
+                    <div className="approve-adjust-field">
+                      <label htmlFor="approve-adjust-end">Giờ kết thúc</label>
+                      <input
+                        id="approve-adjust-end"
+                        type="datetime-local"
+                        className="admin-input admin-select"
+                        value={adjustEndAt}
+                        onChange={(e) => setAdjustEndAt(e.target.value)}
+                      />
+                    </div>
                   </div>
                 </div>
               )}
@@ -1996,7 +1998,6 @@ export default function AdminBookingApprovalTab({
                 type="button"
                 className="btn-cancel"
                 onClick={() => setApproveTarget(null)}
-                autoFocus
               >
                 Hủy
               </button>
@@ -2103,7 +2104,7 @@ export default function AdminBookingApprovalTab({
           onClick={() => !submittingCancel && setCancelTarget(null)}
         >
           <div
-            className="admin-modal-content"
+            className="admin-modal-content approve-confirm-modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="cancel-approval-modal-title"
