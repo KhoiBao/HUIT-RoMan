@@ -147,9 +147,9 @@ describe("Cơ chế nhắc nhở vi phạm (Rule of 3 Warnings)", () => {
 
   it("Quá 3 lần khi VT01 đứng đầu danh sách: khớp đúng loại theo lý do hoặc fallback VT02, không chọn nhầm VT01", async () => {
     vi.mocked(violationsApi.fetchViolationTypes).mockResolvedValueOnce([
-      { id: 1, code: "VT01", name: "Trả phòng trễ giờ", severity: 1 },
-      { id: 2, code: "VT02", name: "Gây ồn ào mất trật tự", severity: 1 },
-      { id: 3, code: "VT03", name: "Mang đồ ăn, thức uống có mùi", severity: 2 },
+      { id: 1, code: "VT01", name: "Trả phòng trễ giờ", severity: 1, recordCount: 0 },
+      { id: 2, code: "VT02", name: "Gây ồn ào mất trật tự", severity: 1, recordCount: 0 },
+      { id: 3, code: "VT03", name: "Mang đồ ăn, thức uống có mùi", severity: 2, recordCount: 0 },
     ]);
 
     await addReminder({ ...baseParams, reason: "Lần 1" });
