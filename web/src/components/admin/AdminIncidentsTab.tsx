@@ -433,20 +433,37 @@ export default function AdminIncidentsTab({
     });
 
     if (isMarkingResolved && editForm.restoreRoomToAvailable) {
-      const restoreRes = await restoreRoomToAvailable(
-        selectedIncident.roomId,
-        selectedIncident.roomCode
-      );
-      if (restoreRes.success) {
+      if (updated?.roomStatus === "Đang sử dụng") {
         onNotify(
-          `Đã giải quyết sự cố ${selectedIncident.code} & ${restoreRes.message}`,
+          `Đã giải quyết sự cố ${selectedIncident.code}! Phòng ${selectedIncident.roomCode || ""} đang có phiên sử dụng nên giữ trạng thái "Đang sử dụng".`,
           "success"
         );
-      } else {
+      } else if (updated?.roomStatus === "Trống") {
         onNotify(
-          `Đã cập nhật sự cố ${selectedIncident.code}. Lưu ý: ${restoreRes.message}`,
+          `Đã giải quyết sự cố ${selectedIncident.code} & đưa phòng ${selectedIncident.roomCode || ""} về trạng thái Trống (Sẵn sàng phục vụ)!`,
+          "success"
+        );
+      } else if (updated?.roomStatus === "Bảo trì") {
+        onNotify(
+          `Đã giải quyết sự cố ${selectedIncident.code}. Lưu ý: Phòng ${selectedIncident.roomCode || ""} vẫn đang "Bảo trì" do còn sự cố hoặc thiết bị bảo trì khác.`,
           "warning"
         );
+      } else {
+        const restoreRes = await restoreRoomToAvailable(
+          selectedIncident.roomId,
+          selectedIncident.roomCode
+        );
+        if (restoreRes.success) {
+          onNotify(
+            `Đã giải quyết sự cố ${selectedIncident.code} & ${restoreRes.message}`,
+            "success"
+          );
+        } else {
+          onNotify(
+            `Đã cập nhật sự cố ${selectedIncident.code}. Lưu ý: ${restoreRes.message}`,
+            "warning"
+          );
+        }
       }
     } else if (shouldSetMaintenance) {
       if (updated?.roomStatus === "Bảo trì") {
@@ -553,25 +570,42 @@ export default function AdminIncidentsTab({
 
     if (!isConfirmed) return;
 
-    await resolveIncident(incident.id, {
+    const resolved = await resolveIncident(incident.id, {
       technicianNote: "Đã hoàn tất kiểm tra, sửa chữa và nghiệm thu vận hành bình thường.",
       resolvedBy: "Kỹ thuật viên Thư viện",
       repairCost: incident.repairCost || 0,
       restoreRoomToAvailable: true,
     });
 
-    const res = await restoreRoomToAvailable(incident.roomId, incident.roomCode);
-
-    if (res.success) {
+    if (resolved?.roomStatus === "Đang sử dụng") {
+      onNotify(
+        `Đã giải quyết sự cố ${incident.code}! Phòng ${incident.roomCode} đang có phiên sử dụng nên giữ trạng thái "Đang sử dụng".`,
+        "success"
+      );
+    } else if (resolved?.roomStatus === "Trống") {
       onNotify(
         `Thành công! Đã giải quyết sự cố ${incident.code} và đưa phòng ${incident.roomCode} về trạng thái Sẵn sàng phục vụ!`,
         "success"
       );
-    } else {
+    } else if (resolved?.roomStatus === "Bảo trì") {
       onNotify(
-        `Đã đánh dấu hoàn tất sự cố ${incident.code}. Lưu ý cập nhật phòng: ${res.message}`,
+        `Đã giải quyết sự cố ${incident.code}. Lưu ý: Phòng ${incident.roomCode} vẫn đang "Bảo trì" do còn sự cố hoặc thiết bị bảo trì khác.`,
         "warning"
       );
+    } else {
+      const res = await restoreRoomToAvailable(incident.roomId, incident.roomCode);
+
+      if (res.success) {
+        onNotify(
+          `Thành công! Đã giải quyết sự cố ${incident.code} và đưa phòng ${incident.roomCode} về trạng thái Sẵn sàng phục vụ!`,
+          "success"
+        );
+      } else {
+        onNotify(
+          `Đã đánh dấu hoàn tất sự cố ${incident.code}. Lưu ý cập nhật phòng: ${res.message}`,
+          "warning"
+        );
+      }
     }
 
     loadData();

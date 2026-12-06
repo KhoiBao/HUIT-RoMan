@@ -1570,7 +1570,7 @@ export default function AdminViolationsTab({
               }}
             >
               <PlusIcon size={16} />
-              <span>+ Lập biên bản vi phạm</span>
+              <span>Lập biên bản vi phạm</span>
             </button>
           )}
 
@@ -1581,7 +1581,7 @@ export default function AdminViolationsTab({
               onClick={() => setShowManualRestrictionModal(true)}
             >
               <PlusIcon size={16} />
-              <span>+ Áp dụng lệnh cấm thủ công</span>
+              <span>Áp dụng lệnh cấm thủ công</span>
             </button>
           )}
 
@@ -1592,7 +1592,7 @@ export default function AdminViolationsTab({
               onClick={openCreateTypeModal}
             >
               <PlusIcon size={16} />
-              <span>+ Thêm loại vi phạm mới</span>
+              <span>Thêm loại vi phạm mới</span>
             </button>
           )}
 
@@ -1603,7 +1603,7 @@ export default function AdminViolationsTab({
               onClick={openCreatePenaltyModal}
             >
               <PlusIcon size={16} />
-              <span>+ Thêm hình phạt mới</span>
+              <span>Thêm hình phạt mới</span>
             </button>
           )}
 

@@ -1,5 +1,39 @@
 import { api } from "./api";
-import { recordViolation, type ViolationRecordItem, fetchViolationTypes } from "./violations";
+import { recordViolation, type ViolationRecordItem, type ViolationTypeItem, fetchViolationTypes } from "./violations";
+
+const ESCALATION_REASON_KEYWORDS: Array<{ code: string; keywords: string[] }> = [
+  { code: "VT05", keywords: ["hư hỏng", "thất thoát", "rơi vỡ", "làm vỡ", "đứt dây", "vẽ bậy", "hỏng thiết bị"] },
+  { code: "VT06", keywords: ["sai mục đích", "chuyển nhượng", "sai số lượng", "kinh doanh", "thuê lại"] },
+  { code: "VT03", keywords: ["đồ ăn", "thức uống", "nước uống", "thức ăn", "có mùi"] },
+  { code: "VT04", keywords: ["vệ sinh", "xả rác", "tắt thiết bị", "đèn", "điều hòa", "quạt", "rời phòng"] },
+  { code: "VT02", keywords: ["ồn", "mất trật tự", "la hét", "âm thanh"] },
+  { code: "VT01", keywords: ["trễ giờ", "quá giờ", "bàn giao"] },
+];
+
+function resolveEscalationViolationType(
+  types: ViolationTypeItem[],
+  latestReason: string,
+  previousReasons: string[] = []
+): ViolationTypeItem | undefined {
+  if (!types || types.length === 0) return undefined;
+
+  const reasons = [latestReason, ...[...previousReasons].reverse()].filter((r) => Boolean(r?.trim()));
+  for (const reason of reasons) {
+    const normalized = reason.trim().toLowerCase();
+    for (const rule of ESCALATION_REASON_KEYWORDS) {
+      if (!rule.keywords.some((k) => normalized.includes(k))) continue;
+      const matched = types.find((t) => t.code?.toUpperCase() === rule.code);
+      if (matched) return matched;
+    }
+  }
+
+  return (
+    types.find((t) => t.code?.toUpperCase() === "VT02") ||
+    types.find((t) => t.code?.toUpperCase() !== "VT01" && t.severity >= 2) ||
+    types.find((t) => t.code?.toUpperCase() !== "VT01") ||
+    types[0]
+  );
+}
 
 export interface SessionReminderItem {
   id: string;
@@ -205,9 +239,11 @@ export async function addReminder(params: AddReminderParams): Promise<AddReminde
     let violationTypeId = 1;
     try {
       const types = await fetchViolationTypes();
-      const found = types.find(
-        (t) => t.code === "VT02" || t.code === "VT01" || t.severity >= 2
-      ) || types[0];
+      const found = resolveEscalationViolationType(
+        types,
+        params.reason,
+        sessionReminders.map((r) => r.reason)
+      );
       if (found) violationTypeId = found.id;
     } catch {
       // ignore

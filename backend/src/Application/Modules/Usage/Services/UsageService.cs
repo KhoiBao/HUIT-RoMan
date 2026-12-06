@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using HUIT_RoMan.Application.Common.Interfaces;
 using HUIT_RoMan.Application.Common.Models;
 using HUIT_RoMan.Application.Modules.Booking.Services;
+using HUIT_RoMan.Application.Modules.Incidents.DTOs;
 using HUIT_RoMan.Application.Modules.Usage.DTOs;
 using HUIT_RoMan.Application.Modules.WorkingHours.Services;
 using HUIT_RoMan.Domain.Entities;
@@ -23,6 +24,7 @@ namespace HUIT_RoMan.Application.Modules.Usage.Services
         private readonly IRepository<Domain.Entities.User> _userRepo;
         private readonly IRepository<Period> _periodRepo;
         private readonly IRepository<BookingExtension> _bookingExtensionRepo;
+        private readonly IRepository<IncidentReport> _incidentRepo;
         private readonly ILibraryWorkingHoursProvider? _workingHours;
 
         public UsageService(
@@ -42,6 +44,7 @@ namespace HUIT_RoMan.Application.Modules.Usage.Services
             _userRepo = _unitOfWork.Repository<Domain.Entities.User>();
             _periodRepo = _unitOfWork.Repository<Period>();
             _bookingExtensionRepo = _unitOfWork.Repository<BookingExtension>();
+            _incidentRepo = _unitOfWork.Repository<IncidentReport>();
         }
 
         // ─────────────────────────────────────────────────────────────────
@@ -550,8 +553,27 @@ namespace HUIT_RoMan.Application.Modules.Usage.Services
             var checkOutTime = request.ActualCheckOut ?? DateTime.UtcNow;
             checkOutTime = DateTime.SpecifyKind(checkOutTime, DateTimeKind.Utc);
 
-            // Xác định tình trạng phòng sau khi trả
-            var roomCondition = (string.Equals(request.RoomCondition, "Bảo trì", StringComparison.OrdinalIgnoreCase) || !request.DevicesOk)
+            var room = session.BookingDetail != null
+                ? (session.BookingDetail.Room ?? await _roomRepo.GetByIdAsync(session.BookingDetail.RoomId))
+                : null;
+
+            var alreadyUnderMaintenance = room != null && (
+                string.Equals(room.Status, "Bảo trì", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(room.Status, "Maintenance", StringComparison.OrdinalIgnoreCase));
+
+            var hasOpenMaintenanceIncident = false;
+            if (room != null && !alreadyUnderMaintenance)
+            {
+                var activeIncidents = await _incidentRepo.FindAsync(ir =>
+                    !ir.IsDeleted
+                    && ir.RoomId == room.Id
+                    && (ir.Status == IncidentReportStatuses.InMaintenance || ir.Status == IncidentReportStatuses.Processing));
+                hasOpenMaintenanceIncident = activeIncidents.Any();
+            }
+
+            // Xác định tình trạng phòng sau khi trả (không ghi đè mở lại "Trống" nếu phòng đã bảo trì hoặc còn phiếu đang bảo trì)
+            var requestedMaintenance = string.Equals(request.RoomCondition, "Bảo trì", StringComparison.OrdinalIgnoreCase) || !request.DevicesOk;
+            var roomCondition = (requestedMaintenance || alreadyUnderMaintenance || hasOpenMaintenanceIncident)
                 ? "Bảo trì"
                 : "Trống";
 
@@ -570,11 +592,10 @@ namespace HUIT_RoMan.Application.Modules.Usage.Services
                 _bookingDetailRepo.Update(session.BookingDetail);
 
                 // Cập nhật trạng thái phòng
-                var room = session.BookingDetail.Room ?? await _roomRepo.GetByIdAsync(session.BookingDetail.RoomId);
                 if (room != null)
                 {
                     room.Status = roomCondition;
-                    if (roomCondition == "Bảo trì" && !string.IsNullOrWhiteSpace(request.StaffNote))
+                    if (requestedMaintenance && !string.IsNullOrWhiteSpace(request.StaffNote))
                     {
                         room.Description = string.IsNullOrWhiteSpace(room.Description)
                             ? $"[Bảo trì lúc {checkOutTime:dd/MM/yyyy HH:mm}] {request.StaffNote}"
@@ -606,8 +627,10 @@ namespace HUIT_RoMan.Application.Modules.Usage.Services
             }
 
             var noteMsg = roomCondition == "Bảo trì"
-                ? "Ghi nhận trả phòng thành công! Phòng đã được chuyển sang trạng thái 'Bảo trì' để kỹ thuật xử lý sự cố thiết bị."
-                : $"Ghi nhận trả phòng #{session.BookingDetail?.Room?.RoomCode ?? ""} thành công! Phòng đã sẵn sàng đón lượt sử dụng mới.";
+                ? (alreadyUnderMaintenance || hasOpenMaintenanceIncident
+                    ? $"Ghi nhận trả phòng {room?.RoomCode ?? ""} thành công! Phòng được giữ ở trạng thái 'Bảo trì' để xử lý sự cố đã tiếp nhận."
+                    : "Ghi nhận trả phòng thành công! Phòng đã được chuyển sang trạng thái 'Bảo trì' để kỹ thuật xử lý sự cố thiết bị.")
+                : $"Ghi nhận trả phòng #{room?.RoomCode ?? ""} thành công! Phòng đã sẵn sàng đón lượt sử dụng mới.";
 
             return ApiResponse<UsageSessionDto>.SuccessResponse(MapToDto(session), noteMsg);
         }

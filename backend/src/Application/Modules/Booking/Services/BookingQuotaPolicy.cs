@@ -9,7 +9,7 @@ namespace HUIT_RoMan.Application.Modules.Booking.Services
     /// </summary>
     public static class BookingQuotaPolicy
     {
-        public const int MaxBookingsPerWeek = 7;
+        public const int MaxBookingsPerWeek = 14;
         public const int VietnamUtcOffsetHours = 7;
 
         /// <summary>Tổng thời gian gia hạn tối đa của một lượt mượn.</summary>

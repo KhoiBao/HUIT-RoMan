@@ -1654,6 +1654,21 @@ namespace HUIT_RoMan.Application.Modules.Booking.Services
                 }
             }
 
+            if (standardizedStatus == RoomStatuses.Available)
+            {
+                var activeSessions = await _usageRepo.FindAsync(
+                    s => !s.IsDeleted
+                      && s.Status == "Đang sử dụng"
+                      && s.BookingDetail != null
+                      && s.BookingDetail.RoomId == roomId,
+                    s => s.BookingDetail);
+
+                if (activeSessions.Any())
+                {
+                    standardizedStatus = RoomStatuses.InUse;
+                }
+            }
+
             room.Status = standardizedStatus;
 
             _roomRepo.Update(room);

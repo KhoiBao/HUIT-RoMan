@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using HUIT_RoMan.Application.Common.Interfaces;
+using HUIT_RoMan.Application.Modules.Incidents.DTOs;
 using HUIT_RoMan.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -29,6 +30,7 @@ namespace HUIT_RoMan.Application.Modules.Usage.Services
         private readonly IRepository<ViolationType> _violationTypeRepo;
         private readonly IRepository<ViolationRecord> _violationRecordRepo;
         private readonly IRepository<User> _userRepo;
+        private readonly IRepository<IncidentReport> _incidentRepo;
         private readonly IEmailService _emailService;
 
         public OverdueSessionAutoCloseService(
@@ -46,6 +48,7 @@ namespace HUIT_RoMan.Application.Modules.Usage.Services
             _violationTypeRepo = _unitOfWork.Repository<ViolationType>();
             _violationRecordRepo = _unitOfWork.Repository<ViolationRecord>();
             _userRepo = _unitOfWork.Repository<User>();
+            _incidentRepo = _unitOfWork.Repository<IncidentReport>();
             _emailService = emailService;
         }
 
@@ -89,7 +92,11 @@ namespace HUIT_RoMan.Application.Modules.Usage.Services
                         var room = await _roomRepo.GetByIdAsync(detail.RoomId);
                         if (room != null && room.Status == "Đang sử dụng")
                         {
-                            room.Status = "Trống";
+                            var activeIncidents = await _incidentRepo.FindAsync(ir =>
+                                !ir.IsDeleted
+                                && ir.RoomId == room.Id
+                                && (ir.Status == IncidentReportStatuses.InMaintenance || ir.Status == IncidentReportStatuses.Processing));
+                            room.Status = activeIncidents.Any() ? "Bảo trì" : "Trống";
                             _roomRepo.Update(room);
                         }
 

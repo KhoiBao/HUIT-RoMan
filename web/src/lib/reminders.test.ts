@@ -144,4 +144,23 @@ describe("Cơ chế nhắc nhở vi phạm (Rule of 3 Warnings)", () => {
     await clearRemindersForSession(101);
     expect(getRemindersForSession(101)).toHaveLength(0);
   });
+
+  it("Quá 3 lần khi VT01 đứng đầu danh sách: khớp đúng loại theo lý do hoặc fallback VT02, không chọn nhầm VT01", async () => {
+    vi.mocked(violationsApi.fetchViolationTypes).mockResolvedValueOnce([
+      { id: 1, code: "VT01", name: "Trả phòng trễ giờ", severity: 1 },
+      { id: 2, code: "VT02", name: "Gây ồn ào mất trật tự", severity: 1 },
+      { id: 3, code: "VT03", name: "Mang đồ ăn, thức uống có mùi", severity: 2 },
+    ]);
+
+    await addReminder({ ...baseParams, reason: "Lần 1" });
+    await addReminder({ ...baseParams, reason: "Lần 2" });
+    await addReminder({ ...baseParams, reason: "Lần 3" });
+    await addReminder({ ...baseParams, reason: "Mang đồ ăn, thức uống có mùi vào phòng trái quy định" });
+
+    expect(violationsApi.recordViolation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        violationTypeId: 3,
+      })
+    );
+  });
 });

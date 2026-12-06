@@ -1165,8 +1165,11 @@ namespace HUIT_RoMan.Application.Modules.Violation.Services
             {
                 isEscalated = true;
 
-                var types = await _violationTypeRepo.GetAllAsync();
-                var vt = types.FirstOrDefault(t => t.Code == "VT02" || t.Code == "VT01" || t.Severity >= 2) ?? types.FirstOrDefault();
+                var types = (await _violationTypeRepo.GetAllAsync()).ToList();
+                var vt = ResolveEscalationViolationType(
+                    types,
+                    request.Reason,
+                    existingReminders.Select(r => r.Reason));
                 int vtId = vt?.Id ?? 1;
 
                 var previousReasons = string.Join(" | ", existingReminders.Select((r, i) => $"Lần {i + 1}: {r.Reason}"));
@@ -1267,6 +1270,56 @@ namespace HUIT_RoMan.Application.Modules.Violation.Services
             }
             await _unitOfWork.SaveChangesAsync();
             return ApiResponse<bool>.SuccessResponse(true, "Đã xóa toàn bộ nhắc nhở của phiên sử dụng.");
+        }
+
+        private static readonly (string Code, string[] Keywords)[] EscalationReasonKeywords =
+        {
+            ("VT05", new[] { "hư hỏng", "thất thoát", "rơi vỡ", "làm vỡ", "đứt dây", "vẽ bậy", "hỏng thiết bị" }),
+            ("VT06", new[] { "sai mục đích", "chuyển nhượng", "sai số lượng", "kinh doanh", "thuê lại" }),
+            ("VT03", new[] { "đồ ăn", "thức uống", "nước uống", "thức ăn", "có mùi" }),
+            ("VT04", new[] { "vệ sinh", "xả rác", "tắt thiết bị", "đèn", "điều hòa", "quạt", "rời phòng" }),
+            ("VT02", new[] { "ồn", "mất trật tự", "la hét", "âm thanh" }),
+            ("VT01", new[] { "trễ giờ", "quá giờ", "bàn giao" })
+        };
+
+        /// <summary>
+        /// Chọn loại vi phạm phù hợp khi leo thang sau 3 lần nhắc nhở: ưu tiên khớp từ khóa
+        /// theo lý do nhắc nhở gần nhất/trước đó, tránh chọn nhầm VT01 (Trả phòng trễ giờ) ở đầu bảng.
+        /// </summary>
+        private static ViolationType? ResolveEscalationViolationType(
+            IReadOnlyCollection<ViolationType> types,
+            string? latestReason,
+            IEnumerable<string?>? previousReasons = null)
+        {
+            if (types.Count == 0) return null;
+
+            var reasonsToCheck = new List<string>();
+            if (!string.IsNullOrWhiteSpace(latestReason))
+                reasonsToCheck.Add(latestReason);
+            if (previousReasons != null)
+            {
+                foreach (var r in previousReasons.Reverse())
+                {
+                    if (!string.IsNullOrWhiteSpace(r))
+                        reasonsToCheck.Add(r);
+                }
+            }
+
+            foreach (var reason in reasonsToCheck)
+            {
+                var normalized = reason.Trim().ToLowerInvariant();
+                foreach (var (code, keywords) in EscalationReasonKeywords)
+                {
+                    if (!keywords.Any(k => normalized.Contains(k))) continue;
+                    var matched = types.FirstOrDefault(t => string.Equals(t.Code, code, StringComparison.OrdinalIgnoreCase));
+                    if (matched != null) return matched;
+                }
+            }
+
+            return types.FirstOrDefault(t => string.Equals(t.Code, "VT02", StringComparison.OrdinalIgnoreCase))
+                ?? types.FirstOrDefault(t => !string.Equals(t.Code, "VT01", StringComparison.OrdinalIgnoreCase) && t.Severity >= 2)
+                ?? types.FirstOrDefault(t => !string.Equals(t.Code, "VT01", StringComparison.OrdinalIgnoreCase))
+                ?? types.FirstOrDefault();
         }
 
         // ─────────────────────────────────────────────────────────────────

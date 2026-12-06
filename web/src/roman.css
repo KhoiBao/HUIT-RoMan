@@ -5879,8 +5879,15 @@
   gap: 10px;
 }
 
+.approve-adjust-grid-3 {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr 1fr;
+  gap: 10px;
+}
+
 @media (max-width: 540px) {
-  .approve-adjust-grid {
+  .approve-adjust-grid,
+  .approve-adjust-grid-3 {
     grid-template-columns: 1fr;
   }
 }

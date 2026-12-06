@@ -189,5 +189,63 @@ namespace HUIT_RoMan.Tests
                 Assert.True(statsRes.Data!.TotalRecords >= 1);
             }
         }
+
+        [Fact]
+        public async Task AddReminderAsync_Qua3Lan_KhongChonNhamVT01TraPhongTreGio()
+        {
+            var (service, h, vt) = CreateService();
+            using (h)
+            {
+                // Giả lập bảng ViolationTypes chuẩn như seed: VT01 đứng đầu, sau đó tới VT02, VT03
+                vt.Code = "VT01";
+                vt.Name = "Trả phòng trễ giờ";
+                vt.Severity = 1;
+                h.Db.ViolationTypes.Update(vt);
+
+                var vt02 = new ViolationType { Id = 2, Code = "VT02", Name = "Gây ồn ào mất trật tự", Severity = 1, DefaultPenalty = "Nhắc nhở" };
+                var vt03 = new ViolationType { Id = 3, Code = "VT03", Name = "Mang đồ ăn, thức uống có mùi", Severity = 2, DefaultPenalty = "Cảnh cáo" };
+                h.Db.ViolationTypes.AddRange(vt02, vt03);
+
+                var booking = BookingTestSeed.MakeBooking(h.Db, DateTime.UtcNow.AddMinutes(-20));
+                var detail = booking.BookingDetails.First();
+                var session = new UsageSession
+                {
+                    BookingDetailId = detail.Id,
+                    UserId = BookingTestSeed.StudentAId,
+                    Status = "Đang sử dụng",
+                    ConfirmationCode = "HUIT-TEST1"
+                };
+                h.Db.UsageSessions.Add(session);
+                await h.Db.SaveChangesAsync();
+
+                for (int i = 1; i <= 3; i++)
+                {
+                    var r = await service.AddReminderAsync(new CreateSessionReminderDto
+                    {
+                        SessionId = session.Id,
+                        UserId = BookingTestSeed.StudentAId,
+                        RoomId = BookingTestSeed.RoomId,
+                        Reason = $"Nhắc nhở lần {i}"
+                    });
+                    Assert.True(r.Success);
+                    Assert.False(r.Data!.EscalatedToViolation);
+                }
+
+                // Lần 4 với lý do mang đồ ăn -> phải map sang VT03 chứ không được rơi về VT01 (Trả phòng trễ giờ)
+                var res = await service.AddReminderAsync(new CreateSessionReminderDto
+                {
+                    SessionId = session.Id,
+                    UserId = BookingTestSeed.StudentAId,
+                    RoomId = BookingTestSeed.RoomId,
+                    Reason = "Mang đồ ăn, thức uống có mùi vào phòng trái quy định"
+                });
+
+                Assert.True(res.Success);
+                Assert.True(res.Data!.EscalatedToViolation);
+                var record = await h.Db.ViolationRecords.FirstOrDefaultAsync(v => v.UsageSessionId == session.Id);
+                Assert.NotNull(record);
+                Assert.Equal(vt03.Id, record!.ViolationTypeId);
+            }
+        }
     }
 }

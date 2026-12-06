@@ -39,6 +39,8 @@ namespace HUIT_RoMan.Application.Modules.Incidents.Services
         private IRepository<IncidentReport> _repo => _unitOfWork.Repository<IncidentReport>();
         private IRepository<Domain.Entities.Room> _roomRepo => _unitOfWork.Repository<Domain.Entities.Room>();
         private IRepository<BookingDetail> _bookingDetailRepo => _unitOfWork.Repository<BookingDetail>();
+        private IRepository<UsageSession> _usageSessionRepo => _unitOfWork.Repository<UsageSession>();
+        private IRepository<RoomEquipment> _roomEquipmentRepo => _unitOfWork.Repository<RoomEquipment>();
 
         public async Task<ApiResponse<IncidentReportDto>> CreateAsync(CreateIncidentReportDto request)
         {
@@ -296,10 +298,33 @@ namespace HUIT_RoMan.Application.Modules.Incidents.Services
                 incident.RoomId.HasValue)
             {
                 var room = incident.Room ?? await _roomRepo.GetByIdAsync(incident.RoomId.Value);
-                if (room != null && room.Status == "Bảo trì")
+                if (room != null && (room.Status == "Bảo trì" || room.Status == "Maintenance"))
                 {
-                    room.Status = "Trống";
-                    _roomRepo.Update(room);
+                    var otherOpenMaintenanceIncidents = await _repo.FindAsync(ir =>
+                        !ir.IsDeleted
+                        && ir.Id != incident.Id
+                        && ir.RoomId == room.Id
+                        && (ir.Status == IncidentReportStatuses.InMaintenance || ir.Status == IncidentReportStatuses.Processing));
+
+                    var roomEquips = await _roomEquipmentRepo.FindAsync(
+                        re => re.RoomId == room.Id && !re.IsDeleted,
+                        re => re.Equipment);
+                    var hasMaintenanceEquip = roomEquips.Any(re =>
+                        HUIT_RoMan.Application.Modules.Room.Services.RoomEquipmentService.IsEquipmentUnderMaintenance(re.Status) ||
+                        (re.Equipment != null && HUIT_RoMan.Application.Modules.Room.Services.EquipmentService.IsUnderMaintenance(re.Equipment.Status)));
+
+                    if (!otherOpenMaintenanceIncidents.Any() && !hasMaintenanceEquip)
+                    {
+                        var activeSessions = await _usageSessionRepo.FindAsync(
+                            s => !s.IsDeleted
+                              && s.Status == "Đang sử dụng"
+                              && s.BookingDetail != null
+                              && s.BookingDetail.RoomId == room.Id,
+                            s => s.BookingDetail);
+
+                        room.Status = activeSessions.Any() ? "Đang sử dụng" : "Trống";
+                        _roomRepo.Update(room);
+                    }
                 }
             }
 

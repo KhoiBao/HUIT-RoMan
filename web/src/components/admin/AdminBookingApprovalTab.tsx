@@ -37,6 +37,7 @@ import {
 } from "../../lib/booking";
 import { ApprovalHistoryModal } from "../ApprovalHistoryModal";
 import AdminPagination from "../common/AdminPagination";
+import TimeSelect24h from "../common/TimeSelect24h";
 import { formatDateTime24h } from "../../lib/dateTimeFormat";
 
 export interface BookingDetail {
@@ -102,13 +103,21 @@ interface AdjustRoomOption {
   capacity: number;
 }
 
-/** Chuyển ISO UTC sang giá trị cho input datetime-local (giờ máy). */
+/** Chuyển ISO UTC sang giá trị YYYY-MM-DDTHH:mm theo giờ Việt Nam (UTC+7). */
 function toLocalInputValue(iso: string): string {
-  const d = new Date(iso);
+  const vn = new Date(new Date(iso).getTime() + 7 * 60 * 60 * 1000);
   const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
-    d.getHours()
-  )}:${pad(d.getMinutes())}`;
+  return `${vn.getUTCFullYear()}-${pad(vn.getUTCMonth() + 1)}-${pad(vn.getUTCDate())}T${pad(
+    vn.getUTCHours()
+  )}:${pad(vn.getUTCMinutes())}`;
+}
+
+/** Diễn giải chuỗi YYYY-MM-DDTHH:mm theo múi giờ Việt Nam (UTC+7). */
+function parseVietnamInputValue(value: string): Date | null {
+  if (!value) return null;
+  const normalized = value.length === 16 ? `${value}:00+07:00` : `${value}+07:00`;
+  const d = new Date(normalized);
+  return isNaN(d.getTime()) ? null : d;
 }
 
 export default function AdminBookingApprovalTab({
@@ -620,12 +629,12 @@ export default function AdminBookingApprovalTab({
     }
   };
 
-  // Xác nhận duyệt chi tiết từ hộp thoại: validate điều chỉnh trước khi gọi API
+  // Xác nhận duyệt chi tiết từ hộp thoại: validate điều chỉnh theo giờ Việt Nam (UTC+7)
   const handleConfirmApproveDetail = () => {
     const detail = approveTarget?.detail;
     if (!detail) return;
-    const startVal = adjustStartAt ? new Date(adjustStartAt) : null;
-    const endVal = adjustEndAt ? new Date(adjustEndAt) : null;
+    const startVal = parseVietnamInputValue(adjustStartAt);
+    const endVal = parseVietnamInputValue(adjustEndAt);
     if ((startVal && !endVal) || (!startVal && endVal)) {
       void alert({
         title: "Thiếu thời gian điều chỉnh",
@@ -1959,25 +1968,57 @@ export default function AdminBookingApprovalTab({
                     </select>
                   </div>
 
-                  <div className="approve-adjust-grid">
+                  <div className="approve-adjust-grid-3">
+                    <div className="approve-adjust-field">
+                      <label htmlFor="approve-adjust-date">Ngày sử dụng</label>
+                      <input
+                        id="approve-adjust-date"
+                        type="date"
+                        className="admin-input admin-select"
+                        value={adjustStartAt.slice(0, 10)}
+                        onChange={(e) => {
+                          const nextDate = e.target.value;
+                          if (!nextDate) return;
+                          const startTime = adjustStartAt.slice(11, 16) || "07:00";
+                          const endTime = adjustEndAt.slice(11, 16) || "09:00";
+                          setAdjustStartAt(`${nextDate}T${startTime}`);
+                          setAdjustEndAt(`${nextDate}T${endTime}`);
+                        }}
+                      />
+                    </div>
                     <div className="approve-adjust-field">
                       <label htmlFor="approve-adjust-start">Giờ bắt đầu</label>
-                      <input
+                      <TimeSelect24h
                         id="approve-adjust-start"
-                        type="datetime-local"
                         className="admin-input admin-select"
-                        value={adjustStartAt}
-                        onChange={(e) => setAdjustStartAt(e.target.value)}
+                        minTime="06:00"
+                        maxTime="23:45"
+                        stepMinutes={15}
+                        value={adjustStartAt.slice(11, 16)}
+                        onChange={(nextTime) => {
+                          const datePart =
+                            adjustStartAt.slice(0, 10) ||
+                            toLocalInputValue(approveTarget.detail!.startAt).slice(0, 10);
+                          setAdjustStartAt(`${datePart}T${nextTime}`);
+                        }}
                       />
                     </div>
                     <div className="approve-adjust-field">
                       <label htmlFor="approve-adjust-end">Giờ kết thúc</label>
-                      <input
+                      <TimeSelect24h
                         id="approve-adjust-end"
-                        type="datetime-local"
                         className="admin-input admin-select"
-                        value={adjustEndAt}
-                        onChange={(e) => setAdjustEndAt(e.target.value)}
+                        minTime="06:00"
+                        maxTime="23:45"
+                        stepMinutes={15}
+                        value={adjustEndAt.slice(11, 16)}
+                        onChange={(nextTime) => {
+                          const datePart =
+                            adjustEndAt.slice(0, 10) ||
+                            adjustStartAt.slice(0, 10) ||
+                            toLocalInputValue(approveTarget.detail!.endAt).slice(0, 10);
+                          setAdjustEndAt(`${datePart}T${nextTime}`);
+                        }}
                       />
                     </div>
                   </div>
